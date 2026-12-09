@@ -104,6 +104,7 @@ interface ChefSpriteActor {
   station: CuisineStationId;
   mobility: MobilityProfile;
   state: AgentChefSlot['state'];
+  cookingAction: AgentChefSlot['cookingAction'];
   livingMode: boolean;
   root: THREE.Group;
   sprite: THREE.Mesh;
@@ -192,9 +193,88 @@ export function createDioramaScene(
   const errorTex = makeRadialTexture('rgba(255, 96, 86, 0.78)', 'rgba(255, 80, 70, 0.28)', 'rgba(255, 80, 70, 0)');
   const steamTex = makeRadialTexture('rgba(255, 252, 245, 0.55)', 'rgba(255, 248, 236, 0.22)', 'rgba(255, 248, 236, 0)');
 
-  // Layer 1: Background diorama stage plane
+  // Layer 1: Background diorama stage plane with seamless GPU local micro-motion for seated Living Diorama characters
+  const MAX_MOTION_ZONES = 12;
+  const zonePosData = Array.from({ length: MAX_MOTION_ZONES }, () => new THREE.Vector4(-10, -10, 0.05, 0));
+  const zonePhaseData = new Float32Array(MAX_MOTION_ZONES);
+  const bgUniforms = {
+    uMap: { value: null as THREE.Texture | null },
+    uHasMap: { value: 0 },
+    uTime: { value: 0 },
+    uLiving: { value: 0 },
+    uZones: { value: zonePosData },
+    uPhases: { value: zonePhaseData },
+  };
   const bgGeo = new THREE.PlaneGeometry(STAGE_W, STAGE_H);
-  const bgMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const bgMat = new THREE.ShaderMaterial({
+    uniforms: bgUniforms,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uHasMap;
+      uniform float uTime;
+      uniform float uLiving;
+      uniform vec4 uZones[${MAX_MOTION_ZONES}];
+      uniform float uPhases[${MAX_MOTION_ZONES}];
+      varying vec2 vUv;
+
+      void main() {
+        if (uHasMap < 0.5) {
+          gl_FragColor = vec4(0.937, 0.898, 0.835, 1.0);
+          return;
+        }
+        vec2 uv = vUv;
+        if (uLiving > 0.5) {
+          // Convert top-down norm (nx, ny) to UV (nx, 1.0 - ny) and apply subtle Gaussian seated-character motion
+          vec2 disp = vec2(0.0);
+          for (int i = 0; i < ${MAX_MOTION_ZONES}; i++) {
+            vec4 z = uZones[i];
+            float mode = z.w;
+            if (mode < 0.5) continue;
+            vec2 center = vec2(z.x, 1.0 - z.y);
+            vec2 d = (uv - center) * vec2(1.7778, 1.0);
+            float r = z.z;
+            float distSq = dot(d, d);
+            float w = exp(-distSq / (r * r * 0.42)) * smoothstep(r * 1.45, r * 0.25, sqrt(distSq));
+            if (w < 0.001) continue;
+            float t = uTime + uPhases[i];
+            // Weight upper body slightly more than feet for natural seated sway/nod
+            float upper = clamp((uv.y - (center.y - r * 0.6)) / (r * 1.2), 0.15, 1.0);
+            if (mode < 1.5) {
+              // Mode 1: Thinking / reading / researching — gentle breathing nod
+              disp.y += sin(t * 2.6) * 0.0022 * w * upper;
+              disp.x += sin(t * 1.5) * 0.0010 * w * upper;
+            } else if (mode < 2.5) {
+              // Mode 2: Typing / coding / editing — brisk rhythmic tap-nod
+              disp.y += abs(sin(t * 8.5)) * 0.0028 * w * upper;
+              disp.x += sin(t * 4.25) * 0.0016 * w * upper;
+            } else if (mode < 3.5) {
+              // Mode 3: Cooking / stirring / brewing / running commands — lively side-to-side sway + bounce
+              disp.x += sin(t * 5.2) * 0.0034 * w * upper;
+              disp.y += abs(sin(t * 5.2)) * 0.0026 * w * upper;
+            } else if (mode < 4.5) {
+              // Mode 4: Delegating / completed — cheerful double-bob
+              disp.y += abs(sin(t * 6.8)) * 0.0036 * w * upper;
+              disp.x += sin(t * 3.4) * 0.0018 * w * upper;
+            } else {
+              // Mode 5: Requires approval / error — noticeable attention bounce
+              disp.y += abs(sin(t * 7.5)) * 0.0046 * w * upper;
+              disp.x += sin(t * 15.0) * 0.0016 * w * upper;
+            }
+          }
+          uv = clamp(uv - disp, 0.001, 0.999);
+        }
+        gl_FragColor = texture2D(uMap, uv);
+      }
+    `,
+    depthWrite: false,
+  });
   const bgMesh = new THREE.Mesh(bgGeo, bgMat);
   bgMesh.position.set(0, 0, 0);
   bgMesh.renderOrder = 0;
@@ -537,6 +617,7 @@ export function createDioramaScene(
         existing.homeNode = pos.node;
         existing.baseScale = pos.scale;
         existing.state = slot.state;
+        existing.cookingAction = slot.cookingAction;
         if (isLiving) {
           existing.baseX = pos.x;
           existing.baseY = pos.y;
@@ -604,6 +685,7 @@ export function createDioramaScene(
           station: slot.station,
           mobility: 'anchored',
           state: slot.state,
+          cookingAction: slot.cookingAction,
           livingMode: true,
           root,
           sprite,
@@ -670,6 +752,7 @@ export function createDioramaScene(
         station: slot.station,
         mobility: resolveMobility(slot),
         state: slot.state,
+        cookingAction: slot.cookingAction,
         livingMode: false,
         root,
         sprite,
@@ -949,8 +1032,16 @@ export function createDioramaScene(
     activeTheme = manifest;
     buildWalkIndex(manifest);
     scene.background = new THREE.Color(manifest.backgroundHex || '#efe5d5');
-    bgMat.map = getTexture(themeAssetUrl(manifest.stage.bg));
-    bgMat.needsUpdate = true;
+    bgUniforms.uLiving.value = manifest.stage.mode === 'living' ? 1 : 0;
+    bgUniforms.uHasMap.value = 0;
+    const bgTex = getTexture(themeAssetUrl(manifest.stage.bg), (loaded) => {
+      bgUniforms.uMap.value = loaded;
+      bgUniforms.uHasMap.value = 1;
+    });
+    bgUniforms.uMap.value = bgTex;
+    if (textureCache.get(themeAssetUrl(manifest.stage.bg))?.loaded) {
+      bgUniforms.uHasMap.value = 1;
+    }
     rebuildOccludersAndDebug(manifest);
 
     for (const a of chefActors.values()) disposeActorGroup(a.root);
@@ -1043,11 +1134,34 @@ export function createDioramaScene(
       }
     }
 
+    // Update GPU local motion shader uniforms for Living Diorama seated characters
+    bgUniforms.uTime.value = elapsed;
+    let zoneIdx = 0;
+    for (let i = 0; i < MAX_MOTION_ZONES; i++) {
+      zonePosData[i]!.set(-10, -10, 0.05, 0);
+    }
+
     // Update chef sprites with role-based mobility (anchored / local / roaming), walkGraph corridors, & strict foot-Y depth sort
     const actorList = [...chefActors.values()];
     const chefLabels: LabelProjection[] = [];
     for (const actor of actorList) {
       if (actor.livingMode) {
+        // Feed this character's workstation role & activity into the GPU local micro-motion shader!
+        if (zoneIdx < MAX_MOTION_ZONES && actor.state !== 'idle') {
+          const [nx, ny] = stageToNorm(actor.baseX, actor.baseY);
+          let mode = 1; // thinking / reading
+          if (actor.state === 'requires_action' || actor.state === 'error') {
+            mode = 5;
+          } else if (actor.state === 'done' || actor.state === 'delegating') {
+            mode = 4;
+          } else if (actor.state === 'working') {
+            mode = (actor.cookingAction === 'simmer' || actor.cookingAction === 'sear') ? 3 : 2;
+          }
+          zonePosData[zoneIdx]!.set(nx, ny, 0.068 * actor.baseScale, mode);
+          zonePhaseData[zoneIdx] = actor.phase;
+          zoneIdx++;
+        }
+
         // Living Diorama animation: warm workstation aura + rising sparkle motes + alert pulse (zero walking!)
         actor.root.position.set(actor.baseX, actor.baseY, 1);
         const t = elapsed + actor.phase;
