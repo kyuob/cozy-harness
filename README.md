@@ -60,7 +60,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 - Up to 50 queued orders and 50 unacknowledged live deliverables persist across restarts at `~/.cozy-harness/state.json` (`0600` permissions; override with `COZY_HARNESS_STATE_PATH`).
 - Evidence cards run read-only Git commands in the session's working directory with `--no-optional-locks` and `-c core.fsmonitor=false`.
 
-Inspired by [pixtuoid](https://github.com/pixtuoid/pixtuoid). Released under the [MIT License](LICENSE).
+Released under the [MIT License](LICENSE).
 
 ---
 
@@ -114,4 +114,4 @@ bun run dev
 - 대기 중인 주문과 실제 미확인 결과물을 최대 50개씩 `~/.cozy-harness/state.json`(`0600` 권한, `COZY_HARNESS_STATE_PATH`로 변경 가능)에 저장합니다.
 - 완료 시 작업 디렉터리에서 `--no-optional-locks`와 `-c core.fsmonitor=false` 옵션으로 읽기 전용 Git 명령만 실행합니다.
 
-[pixtuoid](https://github.com/pixtuoid/pixtuoid)에서 영감을 받았습니다. [MIT 라이선스](LICENSE)로 배포합니다.
+[MIT 라이선스](LICENSE)로 배포합니다.

@@ -34,7 +34,7 @@ function safeStat(filePath: string) {
 
 /**
  * Discovers recent local AI coding agent JSONL transcripts across
- * Claude Code, Codex CLI, and Antigravity CLI (inspired by pixtuoid-core).
+ * Claude Code, Codex CLI, and Antigravity CLI.
  */
 export function discoverRecentTranscripts(now = Date.now()): Array<{ path: string; provider: AgentProvider; sessionId: string; mtimeMs: number }> {
   const home = homedir();
