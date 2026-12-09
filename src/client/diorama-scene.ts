@@ -117,6 +117,11 @@ interface ChefSpriteActor {
   headMesh?: THREE.Mesh;
   armPivot?: THREE.Group;
   armMesh?: THREE.Mesh;
+  sheetTex?: THREE.Texture;
+  sheetCols?: number;
+  sheetRows?: number;
+  sheetFps?: number;
+  sheetFrame?: number;
   baseX: number;
   baseY: number;
   homeX: number;
@@ -405,6 +410,12 @@ export function createDioramaScene(
     });
   }
 
+  function disposeChefActor(actor: ChefSpriteActor): void {
+    actor.sheetTex?.dispose();
+    actor.sheetTex = undefined;
+    disposeActorGroup(actor.root);
+  }
+
   function themeAssetUrl(relPath: string): string {
     if (!activeTheme) return '';
     return `/themes/${activeTheme.id}/${relPath}`;
@@ -568,40 +579,60 @@ export function createDioramaScene(
       root.position.set(pos.x, pos.y, 1);
 
       if (isLiving) {
-        const rigSpec = activeTheme.animatedCast?.[slot.species] ?? Object.values(activeTheme.animatedCast ?? {})[0];
-        const hasRig = Boolean(rigSpec);
+        const sheetSpec = activeTheme.spriteSheets?.[slot.species] ?? Object.values(activeTheme.spriteSheets ?? {})[0];
+        const rigSpec = !sheetSpec
+          ? (activeTheme.animatedCast?.[slot.species] ?? Object.values(activeTheme.animatedCast ?? {})[0])
+          : undefined;
+        const hasCharacter = Boolean(sheetSpec || rigSpec);
 
-        // Living Diorama mode: warm ambient work-glow (or contact shadow for rigged chefs), alert ring, sparkles, hitbox
+        // Living Diorama mode: contact shadow for animated characters, or warm ambient work-glow for painted hotspots
         const shadow = new THREE.Mesh(
-          new THREE.PlaneGeometry(hasRig ? 0.92 : 1.55, hasRig ? 0.34 : 1.35),
+          new THREE.PlaneGeometry(hasCharacter ? 0.92 : 1.55, hasCharacter ? 0.34 : 1.35),
           new THREE.MeshBasicMaterial({
-            map: hasRig ? shadowTex : workGlowTex,
+            map: hasCharacter ? shadowTex : workGlowTex,
             transparent: true,
-            opacity: hasRig ? 0.85 : 0.55,
+            opacity: hasCharacter ? 0.85 : 0.55,
             depthWrite: false,
             depthTest: false,
           }),
         );
-        shadow.position.set(0, hasRig ? 0.02 : 0.05, 0);
-        shadow.renderOrder = hasRig ? 20 : 30;
+        shadow.position.set(0, hasCharacter ? 0.02 : 0.05, 0);
+        shadow.renderOrder = hasCharacter ? 20 : 30;
         root.add(shadow);
 
         const alertHalo = new THREE.Mesh(
-          new THREE.PlaneGeometry(hasRig ? 1.35 : 1.65, hasRig ? 0.56 : 1.45),
+          new THREE.PlaneGeometry(hasCharacter ? 1.35 : 1.65, hasCharacter ? 0.56 : 1.45),
           new THREE.MeshBasicMaterial({ map: alertTex, transparent: true, opacity: 0.78, depthWrite: false, depthTest: false }),
         );
-        alertHalo.position.set(0, hasRig ? 0.04 : 0.08, 0);
-        alertHalo.renderOrder = hasRig ? 25 : 35;
+        alertHalo.position.set(0, hasCharacter ? 0.04 : 0.08, 0);
+        alertHalo.renderOrder = hasCharacter ? 25 : 35;
         alertHalo.visible = slot.state === 'requires_action' || slot.state === 'error';
         root.add(alertHalo);
 
-        const hitGeo = new THREE.PlaneGeometry(0.92 * pos.scale, (hasRig ? 1.15 : 1.05) * pos.scale);
-        const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, depthTest: false });
-        const sprite = new THREE.Mesh(hitGeo, hitMat);
-        sprite.position.set(0, hasRig ? 0.52 * pos.scale : 0.08, 0);
-        sprite.userData.chefId = slot.id;
-        sprite.renderOrder = 40;
-        root.add(sprite);
+        let sprite: THREE.Mesh;
+        let sheetMat: THREE.MeshBasicMaterial | undefined;
+        if (sheetSpec) {
+          const baseH = 1.18;
+          const sheetGeo = new THREE.PlaneGeometry(baseH, baseH);
+          sheetGeo.translate(0, baseH * 0.48, 0);
+          sheetMat = new THREE.MeshBasicMaterial({
+            color: new THREE.Color(pos.tint),
+            transparent: true,
+            depthWrite: false,
+            depthTest: false,
+          });
+          sprite = new THREE.Mesh(sheetGeo, sheetMat);
+          sprite.userData.chefId = slot.id;
+          root.add(sprite);
+        } else {
+          const hitGeo = new THREE.PlaneGeometry(0.92 * pos.scale, (rigSpec ? 1.15 : 1.05) * pos.scale);
+          const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, depthTest: false });
+          sprite = new THREE.Mesh(hitGeo, hitMat);
+          sprite.position.set(0, rigSpec ? 0.52 * pos.scale : 0.08, 0);
+          sprite.userData.chefId = slot.id;
+          sprite.renderOrder = 40;
+          root.add(sprite);
+        }
 
         let rigGroup: THREE.Group | undefined;
         let bodyMesh: THREE.Mesh | undefined;
@@ -690,6 +721,10 @@ export function createDioramaScene(
           headMesh,
           armPivot,
           armMesh,
+          sheetCols: sheetSpec ? Math.max(1, sheetSpec.cols) : undefined,
+          sheetRows: sheetSpec ? Math.max(1, sheetSpec.rows) : undefined,
+          sheetFps: sheetSpec?.fps ?? 4.0,
+          sheetFrame: -1,
           baseX: pos.x,
           baseY: pos.y,
           homeX: pos.x,
@@ -702,10 +737,30 @@ export function createDioramaScene(
           baseScale: pos.scale,
           facing: pos.facing,
           phase: (slot.id.charCodeAt(0) + slot.spotIndex * 1.7) % 6.28,
-          spriteH: hasRig ? 1.08 : 0.62,
+          spriteH: hasCharacter ? 1.12 : 0.62,
         };
         scene.add(root);
         chefActors.set(slot.id, actor);
+
+        if (sheetSpec && sheetMat) {
+          const cols = Math.max(1, sheetSpec.cols);
+          const rows = Math.max(1, sheetSpec.rows);
+          const targetMat = sheetMat;
+          getTexture(themeAssetUrl(sheetSpec.src), (loaded) => {
+            if (disposed || chefActors.get(slot.id) !== actor) return;
+            const clone = loaded.clone();
+            clone.colorSpace = THREE.SRGBColorSpace;
+            clone.minFilter = THREE.LinearFilter;
+            clone.magFilter = THREE.LinearFilter;
+            clone.repeat.set(1 / cols, 1 / rows);
+            clone.offset.set(0, 1 - 1 / rows);
+            clone.needsUpdate = true;
+            targetMat.map = clone;
+            targetMat.needsUpdate = true;
+            actor.sheetTex = clone;
+            actor.sheetFrame = 0;
+          });
+        }
         continue;
       }
 
@@ -791,7 +846,7 @@ export function createDioramaScene(
 
     for (const [id, actor] of chefActors) {
       if (!seen.has(id)) {
-        disposeActorGroup(actor.root);
+        disposeChefActor(actor);
         chefActors.delete(id);
       }
     }
@@ -1034,7 +1089,7 @@ export function createDioramaScene(
     bgMat.needsUpdate = true;
     rebuildOccludersAndDebug(manifest);
 
-    for (const a of chefActors.values()) disposeActorGroup(a.root);
+    for (const a of chefActors.values()) disposeChefActor(a);
     chefActors.clear();
     for (const d of dishActors.values()) disposeActorGroup(d.root);
     dishActors.clear();
@@ -1136,7 +1191,38 @@ export function createDioramaScene(
         const alertMat = actor.alertHalo.material as THREE.MeshBasicMaterial;
         const isActive = actor.state === 'working' || actor.state === 'delegating' || actor.state === 'thinking' || actor.state === 'done';
 
-        if (actor.rigGroup && actor.headPivot && actor.armPivot && actor.bodyMesh && actor.headMesh && actor.armMesh) {
+        if (actor.sheetCols && actor.sheetRows) {
+          const cols = actor.sheetCols;
+          const rows = actor.sheetRows;
+          const totalFrames = cols * rows;
+          const baseFps = actor.sheetFps ?? 4.0;
+          let frame = 0;
+          if (actor.state !== 'idle' && totalFrames > 1) {
+            const speedMul =
+              actor.state === 'thinking'
+                ? 0.55
+                : actor.state === 'working'
+                  ? 1.0
+                  : 1.3;
+            frame = Math.floor(t * baseFps * speedMul) % totalFrames;
+          }
+          if (actor.sheetTex && frame !== actor.sheetFrame) {
+            const col = frame % cols;
+            const row = Math.floor(frame / cols);
+            actor.sheetTex.offset.set(col / cols, 1 - (row + 1) / rows);
+            actor.sheetFrame = frame;
+          }
+
+          const breatheFreq = actor.state === 'working' || actor.state === 'delegating' ? 4.6 : 2.1;
+          const breatheAmp = actor.state === 'working' || actor.state === 'delegating' ? 0.016 : 0.01;
+          const squashY = 1 + Math.sin(t * breatheFreq) * breatheAmp;
+          actor.sprite.scale.set(actor.baseScale * actor.facing * (1 / squashY), actor.baseScale * squashY, 1);
+          actor.shadow.visible = true;
+          actor.shadow.scale.setScalar(actor.baseScale);
+
+          const [, footNormY] = stageToNorm(actor.baseX, actor.baseY);
+          actor.sprite.renderOrder = normYToOrder(footNormY);
+        } else if (actor.rigGroup && actor.headPivot && actor.armPivot && actor.bodyMesh && actor.headMesh && actor.armMesh) {
           // 60fps modular part animation (body breathes, head nods, arm+tool actively stirs/flips/whisks!)
           let headRot = Math.sin(t * 2.0) * 0.035;
           let headY = 0.43 + Math.sin(t * 2.0) * 0.008;
@@ -1455,7 +1541,7 @@ export function createDioramaScene(
       disposed = true;
       cancelAnimationFrame(frameId);
       ro.disconnect();
-      for (const a of chefActors.values()) disposeActorGroup(a.root);
+      for (const a of chefActors.values()) disposeChefActor(a);
       for (const d of dishActors.values()) disposeActorGroup(d.root);
       clearGroupChildren(occluderGroup);
       clearGroupChildren(debugGroup);

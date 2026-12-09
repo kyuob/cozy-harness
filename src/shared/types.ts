@@ -107,6 +107,13 @@ export interface AnimatedCastRig {
   arm: string;
 }
 
+export interface SpriteSheetSpec {
+  src: string;
+  cols: number;
+  rows: number;
+  fps?: number;
+}
+
 export interface ThemePackManifest {
   schemaVersion: 1;
   id: string;
@@ -133,6 +140,7 @@ export interface ThemePackManifest {
   hubSlots: Array<{ x: number; y: number; scale?: number }>;
   cast: Record<string, string>; // species -> relative sprite path
   animatedCast?: Record<string, AnimatedCastRig>; // optional Live2D-style 3-part rig (body + head + arm)
+  spriteSheets?: Record<string, SpriteSheetSpec>; // optional whole-body multi-frame sprite sheets (e.g. 2x2 cooking loops)
   deliverables: Record<string, string>; // stationId -> relative sprite path
 }
 

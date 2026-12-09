@@ -189,6 +189,12 @@ for (const dir of dirs) {
     totalBytes += checkAsset(rig.head, `animatedCast.${sp}.head`);
     totalBytes += checkAsset(rig.arm, `animatedCast.${sp}.arm`);
   }
+  for (const [sp, sheet] of Object.entries(manifest.spriteSheets ?? {})) {
+    if (!sheet.cols || sheet.cols < 1 || !sheet.rows || sheet.rows < 1) {
+      fail(dir, `spriteSheets.${sp} must have cols >= 1 and rows >= 1`);
+    }
+    totalBytes += checkAsset(sheet.src, `spriteSheets.${sp}`);
+  }
   for (const [st, rel] of delivEntries) {
     totalBytes += checkAsset(rel, `deliverables.${st}`);
   }
