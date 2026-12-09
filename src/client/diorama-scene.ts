@@ -1195,15 +1195,15 @@ export function createDioramaScene(
           const cols = actor.sheetCols;
           const rows = actor.sheetRows;
           const totalFrames = cols * rows;
-          const baseFps = actor.sheetFps ?? 4.0;
+          const baseFps = actor.sheetFps ?? 2.0;
           let frame = 0;
           if (actor.state !== 'idle' && totalFrames > 1) {
             const speedMul =
               actor.state === 'thinking'
-                ? 0.55
+                ? 0.6
                 : actor.state === 'working'
                   ? 1.0
-                  : 1.3;
+                  : 1.15;
             frame = Math.floor(t * baseFps * speedMul) % totalFrames;
           }
           if (actor.sheetTex && frame !== actor.sheetFrame) {
@@ -1213,8 +1213,8 @@ export function createDioramaScene(
             actor.sheetFrame = frame;
           }
 
-          const breatheFreq = actor.state === 'working' || actor.state === 'delegating' ? 4.6 : 2.1;
-          const breatheAmp = actor.state === 'working' || actor.state === 'delegating' ? 0.016 : 0.01;
+          const breatheFreq = actor.state === 'working' || actor.state === 'delegating' ? 2.6 : 1.6;
+          const breatheAmp = actor.state === 'working' || actor.state === 'delegating' ? 0.012 : 0.008;
           const squashY = 1 + Math.sin(t * breatheFreq) * breatheAmp;
           actor.sprite.scale.set(actor.baseScale * actor.facing * (1 / squashY), actor.baseScale * squashY, 1);
           actor.shadow.visible = true;

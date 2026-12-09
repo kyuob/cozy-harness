@@ -318,43 +318,43 @@
       "src": "sheets/cat_2x2.webp",
       "cols": 2,
       "rows": 2,
-      "fps": 4.0
+      "fps": 2.0
     },
     "fox": {
       "src": "sheets/fox_2x2.webp",
       "cols": 2,
       "rows": 2,
-      "fps": 4.2
+      "fps": 2.1
     },
     "bunny": {
       "src": "sheets/bunny_2x2.webp",
       "cols": 2,
       "rows": 2,
-      "fps": 4.2
+      "fps": 2.1
     },
     "bear": {
       "src": "sheets/bear_2x2.webp",
       "cols": 2,
       "rows": 2,
-      "fps": 3.8
+      "fps": 1.85
     },
     "dog": {
       "src": "sheets/fox_2x2.webp",
       "cols": 2,
       "rows": 2,
-      "fps": 4.2
+      "fps": 2.1
     },
     "redpanda": {
       "src": "sheets/cat_2x2.webp",
       "cols": 2,
       "rows": 2,
-      "fps": 4.0
+      "fps": 2.0
     },
     "otter": {
       "src": "sheets/bear_2x2.webp",
       "cols": 2,
       "rows": 2,
-      "fps": 3.8
+      "fps": 1.85
     }
   }
 }
