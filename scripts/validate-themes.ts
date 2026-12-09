@@ -66,6 +66,16 @@ for (const dir of dirs) {
   let totalBytes = statSync(manifestPath).size;
   totalBytes += checkAsset(manifest.stage?.bg ?? '', 'stage.bg');
 
+  const stageMode = manifest.stage?.mode ?? 'sprites';
+  if (stageMode !== 'living' && stageMode !== 'sprites') {
+    fail(dir, `stage.mode must be "living" or "sprites", got "${String(stageMode)}"`);
+  }
+  for (const s of manifest.stage?.steamSpots ?? []) {
+    if (s.x < 0 || s.x > 1 || s.y < 0 || s.y > 1) {
+      fail(dir, `steamSpot (${s.x}, ${s.y}) out of 0..1 bounds`);
+    }
+  }
+
   for (const occ of manifest.occluders ?? []) {
     if (!occ.id || !occ.src) fail(dir, 'Occluder missing id or src');
     if (occ.depthY < 0 || occ.depthY > 1) fail(dir, `Occluder "${occ.id}" depthY out of 0..1 bounds`);
@@ -129,13 +139,14 @@ for (const dir of dirs) {
     }
   }
 
+  const allAnchors: Array<{ zone: string; idx: number; x: number; y: number }> = [];
   for (const z of REQUIRED_ZONES) {
     const zone = manifest.zones?.[z];
     if (!zone || !zone.anchors?.length) {
       fail(dir, `Missing zone or anchors for "${z}"`);
       continue;
     }
-    for (const a of zone.anchors) {
+    zone.anchors.forEach((a, idx) => {
       if (a.x < 0 || a.x > 1 || a.y < 0 || a.y > 1) {
         fail(dir, `Anchor out of 0..1 bounds in zone "${z}"`);
       }
@@ -144,14 +155,36 @@ for (const dir of dirs) {
           fail(dir, `Anchor (${a.x}, ${a.y}) in zone "${z}" sits inside collider "${col.id}"`);
         }
       }
+      allAnchors.push({ zone: z, idx, x: a.x, y: a.y });
+    });
+  }
+  for (let i = 0; i < allAnchors.length; i++) {
+    const a = allAnchors[i]!;
+    for (let j = i + 1; j < allAnchors.length; j++) {
+      const b = allAnchors[j]!;
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (dist < 0.04) {
+        fail(dir, `Anchors ${a.zone}[${a.idx}] and ${b.zone}[${b.idx}] are too close (${dist.toFixed(3)} < 0.04)`);
+      }
     }
   }
 
   if (!manifest.hubSlots?.length) fail(dir, 'hubSlots must have at least 1 slot');
-  for (const [sp, rel] of Object.entries(manifest.cast ?? {})) {
+  for (const h of manifest.hubSlots ?? []) {
+    if (h.x < 0 || h.x > 1 || h.y < 0 || h.y > 1) {
+      fail(dir, `hubSlot (${h.x}, ${h.y}) out of 0..1 bounds`);
+    }
+  }
+  const castEntries = Object.entries(manifest.cast ?? {});
+  const delivEntries = Object.entries(manifest.deliverables ?? {});
+  if (stageMode === 'sprites') {
+    if (!castEntries.length) fail(dir, 'sprites mode requires at least 1 cast sprite');
+    if (!delivEntries.length) fail(dir, 'sprites mode requires at least 1 deliverable sprite');
+  }
+  for (const [sp, rel] of castEntries) {
     totalBytes += checkAsset(rel, `cast.${sp}`);
   }
-  for (const [st, rel] of Object.entries(manifest.deliverables ?? {})) {
+  for (const [st, rel] of delivEntries) {
     totalBytes += checkAsset(rel, `deliverables.${st}`);
   }
   if (!existsSync(join(base, 'CREDITS.md'))) {

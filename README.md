@@ -29,7 +29,7 @@ Open [http://127.0.0.1:4318](http://127.0.0.1:4318) (set `PORT=4320 bun run dev`
 
 ![Cozy Harness 4 additional Living Diorama themes: Co-Working Loft, Skyport Terminal, Creative Studio HQ, Botanical Library](docs/themes-gallery.jpg)
 
-Switch themes live from the top bar to swap the entire **Living Diorama** — handcrafted open-plan artwork with seated animal specialists, live workstation glow & sparkle animations, rising steam wisps, and central hub deliverables — without editing code. Supports up to **12 concurrent agent workstations** per theme.
+Switch themes live from the top bar to swap the entire **Living Diorama** — handcrafted artwork with seated animal specialists, live workstation glow & sparkle animations, rising steam wisps, and central hub deliverables — without editing code. Supports up to **15 concurrent agent workstations** (12 department stations + 3 central hub stations) per theme.
 
 ### Orders → Active Work → Central Hub Deliverables
 
@@ -44,11 +44,9 @@ Choose **Accept** to acknowledge the result, **Follow-up** to queue a follow-up 
 Use [themes/buffet/theme.json](themes/buffet/theme.json) as a template for `themes/<id>/theme.json`:
 
 - Set `schemaVersion` to `1`, `stage.mode` to `"living"` (recommended: handcrafted artwork with seated cast + live workstation FX) or `"sprites"`, and match `id` to the folder name.
-- Provide `stage/bg.webp`, cast sprites (`cast/*.webp`), and deliverable sprites (`deliverables/*.webp`).
-- Optional **Y-depth foreground occlusion**: export full-canvas transparent WebPs in `stage/fg/*.webp` and register them in `occluders[]` with `depthY`, plus `hubDepthY` for the central table.
-- **Open-plan layout guideline:** Design themes as a single open hall framed by outer walls with a central hub table — avoid interior room partitions so characters stay clearly readable and walk naturally around the floor.
-- Document asset sources and licenses in `CREDITS.md`.
-- Validate with `bun run theme:validate` and inspect corridors/depth lines live at `http://127.0.0.1:4318/?debug=stage`.
+- Provide `stage/bg.webp` (16:9 diorama) and map `zones.*.anchors` + `hubSlots` + `CREDITS.md`.
+- For `"sprites"` mode only: also provide `cast/*.webp`, `deliverables/*.webp`, and optional `occluders` (`stage/fg/*.webp`), `hubDepthY`, `colliders`, and `walkGraph`.
+- Validate with `bun run theme:validate` and inspect anchors/zones live at `http://127.0.0.1:4318/?debug=stage`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
@@ -86,7 +84,7 @@ bun run dev
 
 **선릿 아트리움 뷔페**(기본값) · **오픈 공용 오피스** · **스카이포트 공항** · **크리에이티브 회사** · **보태니컬 도서관**
 
-코드 수정 없이 상단 테마 바에서 즉시 전환할 수 있으며, 원화 속 고정 역할 스태프가 각자 자리에서 일하는 **리빙 디오라마**(실시간 작업등 글로우·반짝임 파티클·김·중앙 완료 결과물)가 통째로 바뀝니다. 테마당 최대 **12개 에이전트 워크스테이션 슬롯**을 지원합니다.
+코드 수정 없이 상단 테마 바에서 즉시 전환할 수 있으며, 원화 속 고정 역할 스태프가 각자 자리에서 일하는 **리빙 디오라마**(실시간 작업등 글로우·반짝임 파티클·김·중앙 완료 결과물)가 통째로 바뀝니다. 테마당 최대 **15개 에이전트 워크스테이션 슬롯**(부서 12자리 + 중앙 허브 3자리)을 지원합니다.
 
 ### 주문 → 진행 중 → 중앙 허브 완료 결과물
 
@@ -100,8 +98,7 @@ bun run dev
 
 [themes/buffet/theme.json](themes/buffet/theme.json)을 참고해 `themes/<id>/theme.json`을 구성하세요.
 
-- `schemaVersion: 1`, 폴더명과 동일한 `id`, 무대(`stage/bg.webp`), 스태프(`cast/*.webp`), 결과물(`deliverables/*.webp`), 출처 파일(`CREDITS.md`)을 준비합니다.
-- 선택 기능: 전경 가구 가림(`occluders` + `hubDepthY`)과 열린 바닥 통로 그래프(`walkGraph`)를 추가하면 가구 뒤 가림 처리와 우회 이동이 자동 적용됩니다.
+- `schemaVersion: 1`, `stage.mode: "living"`, 폴더명과 동일한 `id`, 무대(`stage/bg.webp`), `zones.*.anchors`, `hubSlots`, 출처 파일(`CREDITS.md`)을 준비합니다. (`sprites` 모드일 때만 `cast`, `deliverables`, `occluders`, `walkGraph` 필요)
 - `bun run theme:validate`로 검증하고 `http://127.0.0.1:4318/?debug=stage`에서 통로와 깊이선을 눈으로 확인할 수 있습니다.
 
 ### 로컬 개인정보 보호 및 보안 안내

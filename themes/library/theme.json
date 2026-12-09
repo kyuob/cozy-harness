@@ -192,18 +192,18 @@
       },
       "anchors": [
         {
-          "x": 0.365,
-          "y": 0.495,
+          "x": 0.445,
+          "y": 0.575,
           "scale": 0.95
         },
         {
-          "x": 0.5,
+          "x": 0.505,
           "y": 0.545,
-          "scale": 0.96
+          "scale": 0.95
         },
         {
-          "x": 0.545,
-          "y": 0.575,
+          "x": 0.555,
+          "y": 0.58,
           "scale": 0.94
         }
       ]
@@ -261,22 +261,6 @@
       "scale": 0.9
     }
   ],
-  "cast": {
-    "cat": "cast/cat.webp",
-    "fox": "cast/fox.webp",
-    "bunny": "cast/bunny.webp",
-    "bear": "cast/bear.webp",
-    "dog": "cast/fox.webp",
-    "redpanda": "cast/cat.webp",
-    "otter": "cast/bear.webp"
-  },
-  "deliverables": {
-    "korean": "deliverables/tome_crimson.webp",
-    "western": "deliverables/tome_navy.webp",
-    "mexican": "deliverables/tome_amber.webp",
-    "southeast": "deliverables/tome_emerald.webp",
-    "chinese": "deliverables/tome_crimson.webp",
-    "japanese": "deliverables/tome_navy.webp",
-    "pass": "deliverables/tome_amber.webp"
-  }
+  "cast": {},
+  "deliverables": {}
 }

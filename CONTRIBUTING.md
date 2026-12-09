@@ -22,13 +22,10 @@ bun test tests
 
 1. Create `themes/<your-theme-id>/` (lowercase alphanumeric, `-`, `_`, max 32 chars).
 2. Add `theme.json` (`schemaVersion: 1`, `id` matching the folder name) using [themes/buffet/theme.json](themes/buffet/theme.json) as a reference.
-3. **Living Diorama Mode (Recommended):** Set `"mode": "living"` in `stage` to paint 5–8 seated/working animal specialists directly into `stage/bg.webp` and map up to 12 workstation anchors for clean, zero-clipping live activity effects (workstation glow, floating sparkles, alert halos, and central hub beacons). Both open-plan halls and multi-zone studio layouts work cleanly in Living Diorama mode.
+3. **Living Diorama Mode (Recommended):** Set `"mode": "living"` in `stage` to paint 5–8 seated/working animal specialists directly into `stage/bg.webp` and map up to 15 workstation anchors (spaced at least `0.04` apart) for clean, zero-clipping live activity effects (workstation glow, floating sparkles, alert halos, and central hub beacons). Both open-plan halls and multi-zone studio layouts work cleanly in Living Diorama mode.
 4. Include:
    - `stage/bg.webp` (16:9 diorama stage)
-   - `cast/*.webp` (transparent character sprites)
-   - `deliverables/*.webp` (transparent completed item sprites)
-   - Optional `stage/fg/*.webp` full-canvas foreground occlusion layers (`occluders[]` + `hubDepthY`)
-   - Optional `walkGraph` (`nodes` + `edges`) on open floor walkways
    - `CREDITS.md` documenting asset provenance and license
+   - *(`"sprites"` mode only)* `cast/*.webp`, `deliverables/*.webp`, and optional `stage/fg/*.webp` (`occluders[]` + `hubDepthY` + `colliders[]` + `walkGraph`)
 5. Keep the total theme pack size under **8 MB**.
-6. Run `bun run theme:validate` and visually check corridors/depth lines at `http://127.0.0.1:4318/?debug=stage`.
+6. Run `bun run theme:validate` and visually inspect anchors/zones at `http://127.0.0.1:4318/?debug=stage`.

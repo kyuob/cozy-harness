@@ -333,19 +333,47 @@ export function createDioramaScene(
     pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, 1 - ((e.clientY - rect.top) / rect.height) * 2);
     raycaster.setFromCamera(pointer, camera);
 
-    // Check completed deliverables on central table first
+    // Check completed deliverables on central table first (pick closest center if hitboxes overlap)
     const dishSprites = [...dishActors.values()].map((d) => d.sprite);
-    const dishHit = raycaster.intersectObjects(dishSprites, false)[0];
-    if (dishHit?.object.userData?.dishId) {
-      callbacks.onSelectDish(String(dishHit.object.userData.dishId));
-      return;
+    const dishHits = raycaster.intersectObjects(dishSprites, false);
+    if (dishHits.length) {
+      let bestDishId: string | null = null;
+      let bestDist = Infinity;
+      for (const h of dishHits) {
+        const id = h.object.userData?.dishId ? String(h.object.userData.dishId) : null;
+        if (!id) continue;
+        const actor = dishActors.get(id);
+        const d = actor ? Math.hypot(h.point.x - actor.baseX, h.point.y - actor.baseY) : Infinity;
+        if (d < bestDist) {
+          bestDist = d;
+          bestDishId = id;
+        }
+      }
+      if (bestDishId) {
+        callbacks.onSelectDish(bestDishId);
+        return;
+      }
     }
 
     const chefSprites = [...chefActors.values()].map((c) => c.sprite);
-    const chefHit = raycaster.intersectObjects(chefSprites, false)[0];
-    if (chefHit?.object.userData?.chefId) {
-      callbacks.onSelectChef(String(chefHit.object.userData.chefId));
-      return;
+    const chefHits = raycaster.intersectObjects(chefSprites, false);
+    if (chefHits.length) {
+      let bestChefId: string | null = null;
+      let bestDist = Infinity;
+      for (const h of chefHits) {
+        const id = h.object.userData?.chefId ? String(h.object.userData.chefId) : null;
+        if (!id) continue;
+        const actor = chefActors.get(id);
+        const d = actor ? Math.hypot(h.point.x - actor.baseX, h.point.y - actor.baseY) : Infinity;
+        if (d < bestDist) {
+          bestDist = d;
+          bestChefId = id;
+        }
+      }
+      if (bestChefId) {
+        callbacks.onSelectChef(bestChefId);
+        return;
+      }
     }
   });
 
@@ -551,7 +579,7 @@ export function createDioramaScene(
         alertHalo.visible = slot.state === 'requires_action' || slot.state === 'error';
         root.add(alertHalo);
 
-        const hitGeo = new THREE.PlaneGeometry(1.18, 1.32);
+        const hitGeo = new THREE.PlaneGeometry(0.88 * pos.scale, 1.05 * pos.scale);
         const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, depthTest: false });
         const sprite = new THREE.Mesh(hitGeo, hitMat);
         sprite.position.set(0, 0.08, 0);
@@ -1074,7 +1102,7 @@ export function createDioramaScene(
         chefLabels.push({
           id: actor.id,
           x: (proj.x + 1) * 0.5 * width,
-          y: Math.max(72, (1 - proj.y) * 0.5 * height),
+          y: (1 - proj.y) * 0.5 * height,
           visible: proj.z < 1 && Math.abs(proj.x) <= 1.03 && Math.abs(proj.y) <= 1.03,
         });
         continue;
@@ -1234,15 +1262,19 @@ export function createDioramaScene(
       });
     }
 
-    // Gentle 2D anti-overlap stagger for chef labels
+    // Gentle 2D anti-overlap stagger for chef labels, then unified top-bar clamp
     const visChefs = chefLabels.filter((l) => l.visible).sort((a, b) => a.x - b.x);
-    for (let i = 1; i < visChefs.length; i++) {
+    for (let i = 0; i < visChefs.length; i++) {
       const cur = visChefs[i]!;
+      cur.y = Math.max(74, cur.y);
       for (let j = i - 1; j >= 0; j--) {
         const prev = visChefs[j]!;
         if (cur.x - prev.x > 124) break;
-        if (Math.abs(cur.y - prev.y) < 26) cur.y = Math.max(66, prev.y - 27);
+        if (Math.abs(cur.y - prev.y) < 26) {
+          cur.y = prev.y > 104 ? prev.y - 27 : prev.y + 27;
+        }
       }
+      cur.y = Math.max(74, cur.y);
     }
 
     // Update completed deliverables on central table (sorted just above central table occluder, behind foreground actors)
@@ -1266,13 +1298,17 @@ export function createDioramaScene(
       });
     }
     const visDishes = dishLabels.filter((l) => l.visible).sort((a, b) => a.x - b.x);
-    for (let i = 1; i < visDishes.length; i++) {
+    for (let i = 0; i < visDishes.length; i++) {
       const cur = visDishes[i]!;
+      cur.y = Math.max(74, cur.y);
       for (let j = i - 1; j >= 0; j--) {
         const prev = visDishes[j]!;
         if (cur.x - prev.x > 112) break;
-        if (Math.abs(cur.y - prev.y) < 25) cur.y = Math.max(66, prev.y - 26);
+        if (Math.abs(cur.y - prev.y) < 25) {
+          cur.y = prev.y > 104 ? prev.y - 26 : prev.y + 26;
+        }
       }
+      cur.y = Math.max(74, cur.y);
     }
 
     callbacks.onLabels(chefLabels, dishLabels);

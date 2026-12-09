@@ -261,22 +261,6 @@
       "scale": 0.92
     }
   ],
-  "cast": {
-    "cat": "cast/cat.webp",
-    "fox": "cast/fox.webp",
-    "bunny": "cast/bunny.webp",
-    "bear": "cast/bear.webp",
-    "dog": "cast/fox.webp",
-    "redpanda": "cast/cat.webp",
-    "otter": "cast/bear.webp"
-  },
-  "deliverables": {
-    "korean": "deliverables/pkg_sky.webp",
-    "western": "deliverables/pkg_cream.webp",
-    "mexican": "deliverables/pkg_peach.webp",
-    "southeast": "deliverables/pkg_sage.webp",
-    "chinese": "deliverables/pkg_peach.webp",
-    "japanese": "deliverables/pkg_sky.webp",
-    "pass": "deliverables/pkg_cream.webp"
-  }
+  "cast": {},
+  "deliverables": {}
 }
