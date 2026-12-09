@@ -1,6 +1,6 @@
 {
   "name": "cozy-harness",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Cozy Harness — an open-source 2.5D Living Diorama AI agent harness with 5 switchable theme packs, live workstation animations, disk persistence, and Git evidence cards.",
   "license": "MIT",
@@ -29,7 +29,9 @@
     "start": "bun run src/server/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test tests",
-    "theme:validate": "bun run scripts/validate-themes.ts"
+    "theme:validate": "bun run scripts/validate-themes.ts",
+    "doctor": "bun run scripts/cli-tools.ts doctor",
+    "setup": "bun run scripts/cli-tools.ts setup"
   },
   "dependencies": {
     "three": "^0.175.0"

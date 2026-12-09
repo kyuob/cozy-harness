@@ -20,6 +20,7 @@ let selectedChefId: string | null = null;
 let selectedDishId: string | null = null;
 let drawerOpen = false;
 let themeMenuOpen = false;
+let helpOpen = false;
 let showLabels = false;
 let prevWaitingCount = 0;
 
@@ -190,6 +191,7 @@ function selectTheme(id: string): void {
   $('brand-icon').textContent = next.icon;
   $('brand-title').textContent = 'COZY HARNESS';
   $('served-hint').textContent = getServedHintText();
+  if (helpOpen) renderShortcutsModal();
   renderThemeBar();
   renderStationBar();
   renderBoard();
@@ -515,6 +517,16 @@ function renderInspector(): void {
     ? `Tool: ${chef.currentTool}`
     : (lang === 'ko' ? '현재 대기/마무리 단계' : 'Standing by');
   $('insp-tool').textContent = chef.cwd ? `${toolLine} · ${chef.cwd}` : toolLine;
+
+  // Direct VS Code workspace jump for active agents with a real local cwd
+  if (chef.cwd && (chef.cwd.startsWith('/') || /^[A-Za-z]:[\\/]/.test(chef.cwd))) {
+    const normalizedPath = chef.cwd.replace(/\\/g, '/');
+    const uri = `vscode://file/${encodeURI(normalizedPath.replace(/^\/+/, ''))}`;
+    const link = el('a', undefined, lang === 'ko' ? '↗ VS Code에서 작업 폴더 열기' : '↗ Open Workspace in VS Code');
+    link.href = uri;
+    evidenceEl.replaceChildren(link);
+    evidenceEl.classList.remove('hidden');
+  }
   card.classList.remove('hidden');
 }
 
@@ -609,9 +621,90 @@ document.addEventListener('click', (e) => {
   }
 });
 
+function renderShortcutsModal(): void {
+  $('shortcuts-title').textContent = lang === 'ko' ? '⌨️ 키보드 단축키' : '⌨️ Keyboard Shortcuts';
+  const rows: Array<[string, string, string]> = [
+    ['T', '다음 테마로 전환', 'Cycle theme'],
+    ['L', '이름표 켜기 / 끄기', 'Toggle nameplates'],
+    ['B', '주문표 열기 / 닫기', 'Toggle task board'],
+    ['1 / 2 / 3', 'Hybrid / Live / Demo', 'Switch mode'],
+    ['0', '전체 디오라마 시점', 'Reset overview camera'],
+    ['?', '단축키 도움말', 'Toggle shortcuts help'],
+    ['Esc', '열린 창 닫기', 'Close overlay'],
+  ];
+  $('shortcuts-list').replaceChildren(...rows.map(([key, ko, en]) => {
+    const li = el('li');
+    li.append(el('span', undefined, lang === 'ko' ? ko : en), el('kbd', undefined, key));
+    return li;
+  }));
+}
+
+function setHelpOpen(open: boolean): void {
+  helpOpen = open;
+  if (open) renderShortcutsModal();
+  $('shortcuts-modal').classList.toggle('hidden', !open);
+  $('btn-help').classList.toggle('active', open);
+}
+
+async function switchMode(mode: HarnessMode): Promise<void> {
+  await safeFetch('/api/mode', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mode }),
+  });
+}
+
+$('btn-help').onclick = () => setHelpOpen(!helpOpen);
+$('btn-close-help').onclick = () => setHelpOpen(false);
+$('shortcuts-modal').onclick = (e) => {
+  if (e.target === $('shortcuts-modal')) setHelpOpen(false);
+};
+
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && themeMenuOpen) {
-    setThemeMenuOpen(false);
+  const tag = (e.target as HTMLElement | null)?.tagName;
+  const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+  if (e.key === 'Escape') {
+    if (helpOpen) setHelpOpen(false);
+    else if (themeMenuOpen) setThemeMenuOpen(false);
+    else if (selectedChefId || selectedDishId) {
+      selectedChefId = null;
+      selectedDishId = null;
+      renderInspector();
+    } else if (drawerOpen) {
+      drawerOpen = false;
+      $('kitchen-drawer').classList.add('hidden');
+      $('btn-toggle-drawer').classList.remove('active');
+    }
+    return;
+  }
+
+  if (isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
+
+  const k = e.key.toLowerCase();
+  if (e.key === '?') {
+    e.preventDefault();
+    setHelpOpen(!helpOpen);
+  } else if (k === 't' && themes.length > 1) {
+    const idx = themes.findIndex((t) => t.id === activeTheme?.id);
+    const next = themes[(idx + 1) % themes.length];
+    if (next) selectTheme(next.id);
+  } else if (k === 'l') {
+    showLabels = !showLabels;
+    $('btn-toggle-labels').classList.toggle('active', showLabels);
+  } else if (k === 'b') {
+    drawerOpen = !drawerOpen;
+    $('kitchen-drawer').classList.toggle('hidden', !drawerOpen);
+    $('btn-toggle-drawer').classList.toggle('active', drawerOpen);
+  } else if (k === '1') {
+    void switchMode('hybrid');
+  } else if (k === '2') {
+    void switchMode('live');
+  } else if (k === '3') {
+    void switchMode('demo');
+  } else if (k === '0') {
+    scene.focusStation('overview');
+    highlightStation('overview');
   }
 });
 
@@ -643,6 +736,7 @@ $('btn-lang').onclick = () => {
   $('hdr-demo-actions').textContent = lang === 'ko' ? '⚡ 데모 이벤트 테스트' : '⚡ Demo Event Trigger';
   $('hdr-event-feed').textContent = lang === 'ko' ? '🧾 실시간 에이전트 로그' : '🧾 Live Agent Log';
   $<HTMLInputElement>('order-input').placeholder = lang === 'ko' ? '에이전트에 전달할 작업 입력…' : 'Enter task prompt for agent…';
+  if (helpOpen) renderShortcutsModal();
   renderThemeBar();
   renderStationBar();
   if (snapshot) applySnapshot(snapshot);

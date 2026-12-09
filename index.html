@@ -38,6 +38,7 @@
         <button id="btn-toggle-labels" class="glass-btn" type="button">🏷️ 이름표</button>
         <button id="btn-toggle-drawer" class="glass-btn" type="button">📋 주문표</button>
         <button id="btn-lang" class="glass-btn" type="button">KO</button>
+        <button id="btn-help" class="glass-btn" type="button" title="단축키 (?)">?</button>
       </div>
     </header>
 
@@ -101,6 +102,14 @@
         <button id="btn-ack-dish" type="button" class="glass-btn sm active">✅ 수락</button>
         <button id="btn-followup-dish" type="button" class="glass-btn sm">🔁 후속 주문</button>
         <button id="btn-dismiss-dish" type="button" class="glass-btn sm">🗑 무시</button>
+      </div>
+    </section>
+
+    <section id="shortcuts-modal" class="shortcuts-modal hidden" role="dialog" aria-label="Keyboard Shortcuts">
+      <div class="shortcuts-card">
+        <button id="btn-close-help" class="close-x" type="button" aria-label="Close">✕</button>
+        <strong id="shortcuts-title">⌨️ 키보드 단축키</strong>
+        <ul id="shortcuts-list" class="shortcuts-list"></ul>
       </div>
     </section>
 

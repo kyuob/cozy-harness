@@ -19,6 +19,9 @@ bun run dev
 
 Open [http://127.0.0.1:4318](http://127.0.0.1:4318) (set `PORT=4320 bun run dev` if port `4318` is in use).
 
+- **One-command hook setup & diagnostics:** run `bun run setup` (supports `--dry-run`, `--claude`, `--codex`, `--antigravity`) and `bun run doctor` to verify transcript sources, hooks, and server health.
+- **Keyboard shortcuts:** `T` cycle theme · `L` toggle nameplates · `B` toggle task board · `1`/`2`/`3` Hybrid/Live/Demo · `0` overview camera · `?` shortcuts help · `Esc` close.
+
 - **Hybrid** (default): live local sessions + simulated staff together
 - **Live**: real sessions from local transcripts and HTTP hooks ([Hook setup](docs/HOOKS.md))
 - **Demo**: simulated activity across all stations
@@ -75,6 +78,9 @@ bun run dev
 ```
 
 브라우저에서 [http://127.0.0.1:4318](http://127.0.0.1:4318)을 여세요.
+
+- **훅 자동 연결 & 진단:** `bun run setup`(`--dry-run` 지원)으로 Claude/Codex/Antigravity 훅을 안전하게 자동 병합하고, `bun run doctor`로 연결 상태를 점검할 수 있습니다.
+- **키보드 단축키:** `T` 테마 전환 · `L` 이름표 · `B` 주문표 · `1`/`2`/`3` 모드 전환 · `0` 전체 시점 · `?` 단축키 도움말 · `Esc` 닫기.
 
 - **Hybrid**(기본값): 실제 로컬 세션 + 시뮬레이션 스태프 함께 표시
 - **Live**: 로컬 세션 로그 및 HTTP 훅에서 받은 실제 세션만 표시 ([훅 설정 가이드](docs/HOOKS.md))
