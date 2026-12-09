@@ -101,6 +101,12 @@ export interface ThemeCollider {
   poly: Array<[number, number]>; // closed 2D polygon in normalized 0..1 stage coords (furniture/wall footprint)
 }
 
+export interface AnimatedCastRig {
+  body: string;
+  head: string;
+  arm: string;
+}
+
 export interface ThemePackManifest {
   schemaVersion: 1;
   id: string;
@@ -126,6 +132,7 @@ export interface ThemePackManifest {
   }>;
   hubSlots: Array<{ x: number; y: number; scale?: number }>;
   cast: Record<string, string>; // species -> relative sprite path
+  animatedCast?: Record<string, AnimatedCastRig>; // optional Live2D-style 3-part rig (body + head + arm)
   deliverables: Record<string, string>; // stationId -> relative sprite path
 }
 

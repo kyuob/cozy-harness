@@ -111,6 +111,12 @@ interface ChefSpriteActor {
   shadow: THREE.Mesh;
   alertHalo: THREE.Mesh;
   motes: THREE.Mesh[];
+  rigGroup?: THREE.Group;
+  bodyMesh?: THREE.Mesh;
+  headPivot?: THREE.Group;
+  headMesh?: THREE.Mesh;
+  armPivot?: THREE.Group;
+  armMesh?: THREE.Mesh;
   baseX: number;
   baseY: number;
   homeX: number;
@@ -193,88 +199,9 @@ export function createDioramaScene(
   const errorTex = makeRadialTexture('rgba(255, 96, 86, 0.78)', 'rgba(255, 80, 70, 0.28)', 'rgba(255, 80, 70, 0)');
   const steamTex = makeRadialTexture('rgba(255, 252, 245, 0.55)', 'rgba(255, 248, 236, 0.22)', 'rgba(255, 248, 236, 0)');
 
-  // Layer 1: Background diorama stage plane with seamless GPU local micro-motion for seated Living Diorama characters
-  const MAX_MOTION_ZONES = 12;
-  const zonePosData = Array.from({ length: MAX_MOTION_ZONES }, () => new THREE.Vector4(-10, -10, 0.05, 0));
-  const zonePhaseData = new Float32Array(MAX_MOTION_ZONES);
-  const bgUniforms = {
-    uMap: { value: null as THREE.Texture | null },
-    uHasMap: { value: 0 },
-    uTime: { value: 0 },
-    uLiving: { value: 0 },
-    uZones: { value: zonePosData },
-    uPhases: { value: zonePhaseData },
-  };
+  // Layer 1: Crisp static background diorama stage plane (zero background distortion)
   const bgGeo = new THREE.PlaneGeometry(STAGE_W, STAGE_H);
-  const bgMat = new THREE.ShaderMaterial({
-    uniforms: bgUniforms,
-    vertexShader: `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform sampler2D uMap;
-      uniform float uHasMap;
-      uniform float uTime;
-      uniform float uLiving;
-      uniform vec4 uZones[${MAX_MOTION_ZONES}];
-      uniform float uPhases[${MAX_MOTION_ZONES}];
-      varying vec2 vUv;
-
-      void main() {
-        if (uHasMap < 0.5) {
-          gl_FragColor = vec4(0.937, 0.898, 0.835, 1.0);
-          return;
-        }
-        vec2 uv = vUv;
-        if (uLiving > 0.5) {
-          // Convert top-down norm (nx, ny) to UV (nx, 1.0 - ny) and apply subtle Gaussian seated-character motion
-          vec2 disp = vec2(0.0);
-          for (int i = 0; i < ${MAX_MOTION_ZONES}; i++) {
-            vec4 z = uZones[i];
-            float mode = z.w;
-            if (mode < 0.5) continue;
-            vec2 center = vec2(z.x, 1.0 - z.y);
-            vec2 d = (uv - center) * vec2(1.7778, 1.0);
-            float r = z.z;
-            float distSq = dot(d, d);
-            float w = exp(-distSq / (r * r * 0.42)) * smoothstep(r * 1.45, r * 0.25, sqrt(distSq));
-            if (w < 0.001) continue;
-            float t = uTime + uPhases[i];
-            // Weight upper body slightly more than feet for natural seated sway/nod
-            float upper = clamp((uv.y - (center.y - r * 0.6)) / (r * 1.2), 0.15, 1.0);
-            if (mode < 1.5) {
-              // Mode 1: Thinking / reading / researching — gentle breathing nod
-              disp.y += sin(t * 2.6) * 0.0022 * w * upper;
-              disp.x += sin(t * 1.5) * 0.0010 * w * upper;
-            } else if (mode < 2.5) {
-              // Mode 2: Typing / coding / editing — brisk rhythmic tap-nod
-              disp.y += abs(sin(t * 8.5)) * 0.0028 * w * upper;
-              disp.x += sin(t * 4.25) * 0.0016 * w * upper;
-            } else if (mode < 3.5) {
-              // Mode 3: Cooking / stirring / brewing / running commands — lively side-to-side sway + bounce
-              disp.x += sin(t * 5.2) * 0.0034 * w * upper;
-              disp.y += abs(sin(t * 5.2)) * 0.0026 * w * upper;
-            } else if (mode < 4.5) {
-              // Mode 4: Delegating / completed — cheerful double-bob
-              disp.y += abs(sin(t * 6.8)) * 0.0036 * w * upper;
-              disp.x += sin(t * 3.4) * 0.0018 * w * upper;
-            } else {
-              // Mode 5: Requires approval / error — noticeable attention bounce
-              disp.y += abs(sin(t * 7.5)) * 0.0046 * w * upper;
-              disp.x += sin(t * 15.0) * 0.0016 * w * upper;
-            }
-          }
-          uv = clamp(uv - disp, 0.001, 0.999);
-        }
-        gl_FragColor = texture2D(uMap, uv);
-      }
-    `,
-    depthWrite: false,
-  });
+  const bgMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const bgMesh = new THREE.Mesh(bgGeo, bgMat);
   bgMesh.position.set(0, 0, 0);
   bgMesh.renderOrder = 0;
@@ -641,32 +568,97 @@ export function createDioramaScene(
       root.position.set(pos.x, pos.y, 1);
 
       if (isLiving) {
-        // Living Diorama mode: character is already painted into the diorama artwork!
-        // Add warm ambient work-glow, alert ring, floating activity sparkles, and invisible click hitbox.
+        const rigSpec = activeTheme.animatedCast?.[slot.species] ?? Object.values(activeTheme.animatedCast ?? {})[0];
+        const hasRig = Boolean(rigSpec);
+
+        // Living Diorama mode: warm ambient work-glow (or contact shadow for rigged chefs), alert ring, sparkles, hitbox
         const shadow = new THREE.Mesh(
-          new THREE.PlaneGeometry(1.55, 1.35),
-          new THREE.MeshBasicMaterial({ map: workGlowTex, transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }),
+          new THREE.PlaneGeometry(hasRig ? 0.92 : 1.55, hasRig ? 0.34 : 1.35),
+          new THREE.MeshBasicMaterial({
+            map: hasRig ? shadowTex : workGlowTex,
+            transparent: true,
+            opacity: hasRig ? 0.85 : 0.55,
+            depthWrite: false,
+            depthTest: false,
+          }),
         );
-        shadow.position.set(0, 0.05, 0);
-        shadow.renderOrder = 30;
+        shadow.position.set(0, hasRig ? 0.02 : 0.05, 0);
+        shadow.renderOrder = hasRig ? 20 : 30;
         root.add(shadow);
 
         const alertHalo = new THREE.Mesh(
-          new THREE.PlaneGeometry(1.65, 1.45),
+          new THREE.PlaneGeometry(hasRig ? 1.35 : 1.65, hasRig ? 0.56 : 1.45),
           new THREE.MeshBasicMaterial({ map: alertTex, transparent: true, opacity: 0.78, depthWrite: false, depthTest: false }),
         );
-        alertHalo.position.set(0, 0.08, 0);
-        alertHalo.renderOrder = 35;
+        alertHalo.position.set(0, hasRig ? 0.04 : 0.08, 0);
+        alertHalo.renderOrder = hasRig ? 25 : 35;
         alertHalo.visible = slot.state === 'requires_action' || slot.state === 'error';
         root.add(alertHalo);
 
-        const hitGeo = new THREE.PlaneGeometry(0.88 * pos.scale, 1.05 * pos.scale);
+        const hitGeo = new THREE.PlaneGeometry(0.92 * pos.scale, (hasRig ? 1.15 : 1.05) * pos.scale);
         const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, depthTest: false });
         const sprite = new THREE.Mesh(hitGeo, hitMat);
-        sprite.position.set(0, 0.08, 0);
+        sprite.position.set(0, hasRig ? 0.52 * pos.scale : 0.08, 0);
         sprite.userData.chefId = slot.id;
         sprite.renderOrder = 40;
         root.add(sprite);
+
+        let rigGroup: THREE.Group | undefined;
+        let bodyMesh: THREE.Mesh | undefined;
+        let headPivot: THREE.Group | undefined;
+        let headMesh: THREE.Mesh | undefined;
+        let armPivot: THREE.Group | undefined;
+        let armMesh: THREE.Mesh | undefined;
+
+        if (rigSpec) {
+          rigGroup = new THREE.Group();
+          rigGroup.scale.set(pos.scale * pos.facing, pos.scale, 1);
+          root.add(rigGroup);
+
+          const makePart = (relPath: string, targetH: number, anchorY: number, anchorX = 0.5): THREE.Mesh => {
+            const geo = new THREE.PlaneGeometry(targetH, targetH);
+            geo.translate((0.5 - anchorX) * targetH, (0.5 - anchorY) * targetH, 0);
+            const mat = new THREE.MeshBasicMaterial({
+              color: new THREE.Color(pos.tint),
+              transparent: true,
+              depthWrite: false,
+              depthTest: false,
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            const tex = getTexture(themeAssetUrl(relPath), (loaded) => {
+              const img = loaded.image as HTMLImageElement | undefined;
+              if (img && img.width && img.height) {
+                const w = targetH * (img.width / img.height);
+                mesh.geometry.dispose();
+                const ng = new THREE.PlaneGeometry(w, targetH);
+                ng.translate((0.5 - anchorX) * w, (0.5 - anchorY) * targetH, 0);
+                mesh.geometry = ng;
+              }
+            });
+            mat.map = tex;
+            mat.needsUpdate = true;
+            return mesh;
+          };
+
+          // 1. Body anchored at feet (y=0)
+          bodyMesh = makePart(rigSpec.body, 0.56, 0.04, 0.5);
+          rigGroup.add(bodyMesh);
+
+          // 2. Right arm + cooking tool pivoted at the shoulder socket (flipped horizontally so shoulder cut aligns!)
+          armPivot = new THREE.Group();
+          armPivot.position.set(-0.15, 0.37, 0.05);
+          armMesh = makePart(rigSpec.arm, 0.46, 0.34, 0.14);
+          armMesh.scale.x = -1;
+          armPivot.add(armMesh);
+          rigGroup.add(armPivot);
+
+          // 3. Head + chef hat pivoted cleanly at the neck
+          headPivot = new THREE.Group();
+          headPivot.position.set(0.0, 0.43, 0.1);
+          headMesh = makePart(rigSpec.head, 0.62, 0.06, 0.5);
+          headPivot.add(headMesh);
+          rigGroup.add(headPivot);
+        }
 
         const motes: THREE.Mesh[] = [];
         for (let m = 0; m < 3; m++) {
@@ -674,7 +666,7 @@ export function createDioramaScene(
             new THREE.PlaneGeometry(0.24, 0.24),
             new THREE.MeshBasicMaterial({ map: goldGlowTex, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false }),
           );
-          mote.renderOrder = 50;
+          mote.renderOrder = 1450;
           root.add(mote);
           motes.push(mote);
         }
@@ -692,6 +684,12 @@ export function createDioramaScene(
           shadow,
           alertHalo,
           motes,
+          rigGroup,
+          bodyMesh,
+          headPivot,
+          headMesh,
+          armPivot,
+          armMesh,
           baseX: pos.x,
           baseY: pos.y,
           homeX: pos.x,
@@ -704,7 +702,7 @@ export function createDioramaScene(
           baseScale: pos.scale,
           facing: pos.facing,
           phase: (slot.id.charCodeAt(0) + slot.spotIndex * 1.7) % 6.28,
-          spriteH: 0.62,
+          spriteH: hasRig ? 1.08 : 0.62,
         };
         scene.add(root);
         chefActors.set(slot.id, actor);
@@ -1032,16 +1030,8 @@ export function createDioramaScene(
     activeTheme = manifest;
     buildWalkIndex(manifest);
     scene.background = new THREE.Color(manifest.backgroundHex || '#efe5d5');
-    bgUniforms.uLiving.value = manifest.stage.mode === 'living' ? 1 : 0;
-    bgUniforms.uHasMap.value = 0;
-    const bgTex = getTexture(themeAssetUrl(manifest.stage.bg), (loaded) => {
-      bgUniforms.uMap.value = loaded;
-      bgUniforms.uHasMap.value = 1;
-    });
-    bgUniforms.uMap.value = bgTex;
-    if (textureCache.get(themeAssetUrl(manifest.stage.bg))?.loaded) {
-      bgUniforms.uHasMap.value = 1;
-    }
+    bgMat.map = getTexture(themeAssetUrl(manifest.stage.bg));
+    bgMat.needsUpdate = true;
     rebuildOccludersAndDebug(manifest);
 
     for (const a of chefActors.values()) disposeActorGroup(a.root);
@@ -1134,58 +1124,82 @@ export function createDioramaScene(
       }
     }
 
-    // Update GPU local motion shader uniforms for Living Diorama seated characters
-    bgUniforms.uTime.value = elapsed;
-    let zoneIdx = 0;
-    for (let i = 0; i < MAX_MOTION_ZONES; i++) {
-      zonePosData[i]!.set(-10, -10, 0.05, 0);
-    }
-
     // Update chef sprites with role-based mobility (anchored / local / roaming), walkGraph corridors, & strict foot-Y depth sort
     const actorList = [...chefActors.values()];
     const chefLabels: LabelProjection[] = [];
     for (const actor of actorList) {
       if (actor.livingMode) {
-        // Feed this character's workstation role & activity into the GPU local micro-motion shader!
-        if (zoneIdx < MAX_MOTION_ZONES && actor.state !== 'idle') {
-          const [nx, ny] = stageToNorm(actor.baseX, actor.baseY);
-          let mode = 1; // thinking / reading
-          if (actor.state === 'requires_action' || actor.state === 'error') {
-            mode = 5;
-          } else if (actor.state === 'done' || actor.state === 'delegating') {
-            mode = 4;
-          } else if (actor.state === 'working') {
-            mode = (actor.cookingAction === 'simmer' || actor.cookingAction === 'sear') ? 3 : 2;
-          }
-          zonePosData[zoneIdx]!.set(nx, ny, 0.068 * actor.baseScale, mode);
-          zonePhaseData[zoneIdx] = actor.phase;
-          zoneIdx++;
-        }
-
-        // Living Diorama animation: warm workstation aura + rising sparkle motes + alert pulse (zero walking!)
+        // Living Diorama animation: 60fps pivoted head+arm rig (when animatedCast exists) + sparkles + alert pulse
         actor.root.position.set(actor.baseX, actor.baseY, 1);
         const t = elapsed + actor.phase;
         const glowMat = actor.shadow.material as THREE.MeshBasicMaterial;
         const alertMat = actor.alertHalo.material as THREE.MeshBasicMaterial;
         const isActive = actor.state === 'working' || actor.state === 'delegating' || actor.state === 'thinking' || actor.state === 'done';
 
-        if (actor.state === 'thinking') {
-          glowMat.map = thinkGlowTex;
-          glowMat.opacity = 0.42 + Math.sin(t * 2.6) * 0.16;
+        if (actor.rigGroup && actor.headPivot && actor.armPivot && actor.bodyMesh && actor.headMesh && actor.armMesh) {
+          // 60fps modular part animation (body breathes, head nods, arm+tool actively stirs/flips/whisks!)
+          let headRot = Math.sin(t * 2.0) * 0.035;
+          let headY = 0.43 + Math.sin(t * 2.0) * 0.008;
+          let armRot = -0.18 + Math.sin(t * 1.8) * 0.04;
+          let armY = 0.37;
+          let bodySquashY = 1 + Math.sin(t * 2.2) * 0.015;
+
+          if (actor.state === 'working') {
+            const vigorous = actor.cookingAction === 'simmer' || actor.cookingAction === 'sear';
+            const freq = vigorous ? 6.2 : 8.5;
+            armRot = Math.sin(t * freq) * (vigorous ? 0.36 : 0.26);
+            armY = 0.37 + Math.cos(t * freq) * 0.028;
+            headRot = Math.sin(t * freq * 0.5) * 0.08;
+            headY = 0.43 + Math.abs(Math.sin(t * freq)) * 0.018;
+            bodySquashY = 1 + Math.sin(t * freq) * 0.022;
+          } else if (actor.state === 'thinking') {
+            headRot = Math.sin(t * 2.4) * 0.095;
+            armRot = -0.05 + Math.sin(t * 2.4) * 0.08;
+          } else if (actor.state === 'delegating' || actor.state === 'done') {
+            armRot = 0.25 + Math.sin(t * 7.5) * 0.34;
+            headRot = Math.sin(t * 3.8) * 0.08;
+            headY = 0.43 + Math.abs(Math.sin(t * 7.5)) * 0.024;
+          } else if (actor.state === 'requires_action') {
+            armRot = 0.32 + Math.sin(t * 8.0) * 0.22;
+            headY = 0.43 + Math.abs(Math.sin(t * 6.0)) * 0.036;
+          } else if (actor.state === 'error') {
+            headRot = Math.sin(t * 18.0) * 0.08;
+            armRot = 0.15 + Math.sin(t * 14.0) * 0.22;
+          }
+
+          actor.rigGroup.scale.set(actor.baseScale * actor.facing, actor.baseScale, 1);
+          actor.bodyMesh.scale.set(1 / bodySquashY, bodySquashY, 1);
+          actor.headPivot.position.y = headY;
+          actor.headPivot.rotation.z = headRot;
+          actor.armPivot.position.y = armY;
+          actor.armPivot.rotation.z = armRot;
           actor.shadow.visible = true;
-        } else if (actor.state === 'working' || actor.state === 'delegating') {
-          glowMat.map = workGlowTex;
-          glowMat.opacity = 0.52 + Math.sin(t * 4.2) * 0.20;
-          actor.shadow.visible = true;
-        } else if (actor.state === 'done') {
-          glowMat.map = goldGlowTex;
-          glowMat.opacity = 0.62 + Math.sin(t * 5.0) * 0.22;
-          actor.shadow.visible = true;
+          actor.shadow.scale.setScalar(actor.baseScale);
+
+          const [, footNormY] = stageToNorm(actor.baseX, actor.baseY);
+          const baseOrder = normYToOrder(footNormY);
+          actor.bodyMesh.renderOrder = baseOrder;
+          actor.armMesh.renderOrder = baseOrder + 1;
+          actor.headMesh.renderOrder = baseOrder + 2;
         } else {
-          actor.shadow.visible = false;
+          if (actor.state === 'thinking') {
+            glowMat.map = thinkGlowTex;
+            glowMat.opacity = 0.42 + Math.sin(t * 2.6) * 0.16;
+            actor.shadow.visible = true;
+          } else if (actor.state === 'working' || actor.state === 'delegating') {
+            glowMat.map = workGlowTex;
+            glowMat.opacity = 0.52 + Math.sin(t * 4.2) * 0.20;
+            actor.shadow.visible = true;
+          } else if (actor.state === 'done') {
+            glowMat.map = goldGlowTex;
+            glowMat.opacity = 0.62 + Math.sin(t * 5.0) * 0.22;
+            actor.shadow.visible = true;
+          } else {
+            actor.shadow.visible = false;
+          }
+          const auraScale = actor.baseScale * (0.94 + Math.sin(t * 3.0) * 0.08);
+          actor.shadow.scale.set(auraScale, auraScale, 1);
         }
-        const auraScale = actor.baseScale * (0.94 + Math.sin(t * 3.0) * 0.08);
-        actor.shadow.scale.set(auraScale, auraScale, 1);
 
         const isAlert = actor.state === 'requires_action' || actor.state === 'error';
         actor.alertHalo.visible = isAlert;

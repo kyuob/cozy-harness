@@ -184,6 +184,11 @@ for (const dir of dirs) {
   for (const [sp, rel] of castEntries) {
     totalBytes += checkAsset(rel, `cast.${sp}`);
   }
+  for (const [sp, rig] of Object.entries(manifest.animatedCast ?? {})) {
+    totalBytes += checkAsset(rig.body, `animatedCast.${sp}.body`);
+    totalBytes += checkAsset(rig.head, `animatedCast.${sp}.head`);
+    totalBytes += checkAsset(rig.arm, `animatedCast.${sp}.arm`);
+  }
   for (const [st, rel] of delivEntries) {
     totalBytes += checkAsset(rel, `deliverables.${st}`);
   }
