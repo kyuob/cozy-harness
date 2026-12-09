@@ -19,6 +19,7 @@ let snapshot: KitchenSnapshot | null = null;
 let selectedChefId: string | null = null;
 let selectedDishId: string | null = null;
 let drawerOpen = false;
+let themeMenuOpen = false;
 let showLabels = false;
 let prevWaitingCount = 0;
 
@@ -143,23 +144,33 @@ function setBoardTab(tab: 'orders' | 'cooking' | 'served'): void {
   $('pane-served').classList.toggle('hidden', tab !== 'served');
 }
 
+function setThemeMenuOpen(open: boolean): void {
+  themeMenuOpen = open;
+  $('theme-bar').classList.toggle('hidden', !open);
+  $('btn-theme-toggle').setAttribute('aria-expanded', String(open));
+}
+
 function renderThemeBar(): void {
   const bar = $('theme-bar');
-  if (themes.length <= 1) {
-    const t = themes[0];
-    if (t) {
-      const btn = el('button', 'active', `${t.icon} ${t.name[lang]}`);
-      btn.type = 'button';
-      btn.dataset.theme = t.id;
-      bar.replaceChildren(btn);
-    }
-    return;
+  const current = activeTheme ?? themes[0];
+  if (current) {
+    $('theme-current-label').textContent = `${current.icon} ${current.name[lang]}`;
   }
   bar.replaceChildren(...themes.map((t) => {
-    const btn = el('button', t.id === activeTheme?.id ? 'active' : undefined, `${t.icon} ${t.name[lang]}`);
+    const isActive = t.id === activeTheme?.id;
+    const btn = el('button', isActive ? 'active' : undefined);
     btn.type = 'button';
+    btn.role = 'menuitemradio';
+    btn.setAttribute('aria-checked', String(isActive));
     btn.dataset.theme = t.id;
-    btn.onclick = () => selectTheme(t.id);
+    btn.append(
+      el('span', undefined, `${t.icon} ${t.name[lang]}`),
+      el('span', undefined, isActive ? '✓' : ''),
+    );
+    btn.onclick = () => {
+      selectTheme(t.id);
+      setThemeMenuOpen(false);
+    };
     return btn;
   }));
 }
@@ -585,6 +596,24 @@ $('btn-ack-all').onclick = async () => {
   selectedDishId = null;
   await safeFetch('/api/dishes/ack-all', { method: 'POST' });
 };
+
+$('btn-theme-toggle').onclick = (e) => {
+  e.stopPropagation();
+  setThemeMenuOpen(!themeMenuOpen);
+};
+
+document.addEventListener('click', (e) => {
+  if (!themeMenuOpen) return;
+  if (!(e.target as HTMLElement)?.closest('#theme-dropdown')) {
+    setThemeMenuOpen(false);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && themeMenuOpen) {
+    setThemeMenuOpen(false);
+  }
+});
 
 $('btn-toggle-labels').onclick = () => {
   showLabels = !showLabels;

@@ -21,7 +21,13 @@
         </div>
       </div>
 
-      <div id="theme-bar" class="seg-group theme-group" role="group" aria-label="Theme"></div>
+      <div id="theme-dropdown" class="theme-dropdown">
+        <button id="btn-theme-toggle" class="glass-btn theme-trigger" type="button" aria-haspopup="menu" aria-expanded="false">
+          <span id="theme-current-label">🍽️ 테마</span>
+          <span class="theme-caret" aria-hidden="true">▾</span>
+        </button>
+        <div id="theme-bar" class="theme-menu hidden" role="menu" aria-label="Theme"></div>
+      </div>
 
       <div class="top-controls">
         <div class="seg-group" role="group" aria-label="Mode">
