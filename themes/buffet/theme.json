@@ -1,0 +1,533 @@
+{
+  "schemaVersion": 1,
+  "id": "buffet",
+  "icon": "🍽️",
+  "name": {
+    "ko": "선릿 아트리움 뷔페",
+    "en": "Sunlit Atrium Buffet"
+  },
+  "brandTitle": "COZY HARNESS",
+  "servedHint": {
+    "ko": "중앙 대리석 테이블에 놓인 미확인 요리",
+    "en": "Unacknowledged dishes on the central marble buffet"
+  },
+  "backgroundHex": "#efe5d5",
+  "stage": {
+    "bg": "stage/bg.webp",
+    "aspect": 1.7777778,
+    "steamSpots": [
+      {
+        "x": 0.165,
+        "y": 0.515
+      },
+      {
+        "x": 0.215,
+        "y": 0.505
+      },
+      {
+        "x": 0.805,
+        "y": 0.485
+      },
+      {
+        "x": 0.855,
+        "y": 0.515
+      },
+      {
+        "x": 0.705,
+        "y": 0.595
+      }
+    ]
+  },
+  "zones": {
+    "korean": {
+      "label": {
+        "ko": "한식 라이브 키친",
+        "en": "Korean Live Kitchen",
+        "shortKo": "한식",
+        "shortEn": "Korean"
+      },
+      "focus": {
+        "x": 0.27,
+        "y": 0.62,
+        "zoom": 1.75
+      },
+      "anchors": [
+        {
+          "x": 0.305,
+          "y": 0.635,
+          "scale": 0.88,
+          "facing": "left",
+          "lightTint": "#fff5e6",
+          "node": "w"
+        },
+        {
+          "x": 0.335,
+          "y": 0.675,
+          "scale": 0.9,
+          "facing": "left",
+          "lightTint": "#fff6e8",
+          "node": "sw"
+        },
+        {
+          "x": 0.285,
+          "y": 0.595,
+          "scale": 0.84,
+          "facing": "left",
+          "lightTint": "#fff2dc",
+          "node": "w"
+        }
+      ]
+    },
+    "western": {
+      "label": {
+        "ko": "양식 조식·베이커리",
+        "en": "Western Grill & Bakery",
+        "shortKo": "양식",
+        "shortEn": "Western"
+      },
+      "focus": {
+        "x": 0.42,
+        "y": 0.54,
+        "zoom": 1.75
+      },
+      "anchors": [
+        {
+          "x": 0.375,
+          "y": 0.595,
+          "scale": 0.84,
+          "facing": "left",
+          "lightTint": "#ffeed6",
+          "node": "nw"
+        },
+        {
+          "x": 0.465,
+          "y": 0.525,
+          "scale": 0.80,
+          "facing": "left",
+          "lightTint": "#ffefd9",
+          "node": "n"
+        },
+        {
+          "x": 0.345,
+          "y": 0.615,
+          "scale": 0.86,
+          "facing": "left",
+          "lightTint": "#fff1dc",
+          "node": "nw"
+        }
+      ]
+    },
+    "mexican": {
+      "label": {
+        "ko": "멕시코 타코·코말 바",
+        "en": "Mexican Taco & Comal Bar",
+        "shortKo": "멕시코",
+        "shortEn": "Mexican"
+      },
+      "focus": {
+        "x": 0.6,
+        "y": 0.52,
+        "zoom": 1.75
+      },
+      "anchors": [
+        {
+          "x": 0.585,
+          "y": 0.515,
+          "scale": 0.80,
+          "facing": "right",
+          "lightTint": "#fff4e0",
+          "node": "ne"
+        },
+        {
+          "x": 0.64,
+          "y": 0.555,
+          "scale": 0.84,
+          "facing": "right",
+          "lightTint": "#fff2db",
+          "node": "e"
+        }
+      ]
+    },
+    "southeast": {
+      "label": {
+        "ko": "동남아·태국 누들 웍",
+        "en": "Thai & SE Asian Wok",
+        "shortKo": "동남아·태국",
+        "shortEn": "Thai"
+      },
+      "focus": {
+        "x": 0.71,
+        "y": 0.58,
+        "zoom": 1.75
+      },
+      "anchors": [
+        {
+          "x": 0.705,
+          "y": 0.575,
+          "scale": 0.84,
+          "facing": "right",
+          "lightTint": "#fff6e8",
+          "node": "e"
+        },
+        {
+          "x": 0.665,
+          "y": 0.605,
+          "scale": 0.86,
+          "facing": "right",
+          "lightTint": "#fff5e5",
+          "node": "e"
+        }
+      ]
+    },
+    "chinese": {
+      "label": {
+        "ko": "중식 딤섬 코너",
+        "en": "Chinese Dim Sum Corner",
+        "shortKo": "중식",
+        "shortEn": "Chinese"
+      },
+      "focus": {
+        "x": 0.63,
+        "y": 0.68,
+        "zoom": 1.8
+      },
+      "anchors": [
+        {
+          "x": 0.618,
+          "y": 0.665,
+          "scale": 0.9,
+          "facing": "right",
+          "lightTint": "#fff5e4",
+          "node": "se"
+        }
+      ]
+    },
+    "japanese": {
+      "label": {
+        "ko": "일식 스시 카운터",
+        "en": "Japanese Sushi Counter",
+        "shortKo": "일식",
+        "shortEn": "Japanese"
+      },
+      "focus": {
+        "x": 0.47,
+        "y": 0.7,
+        "zoom": 1.8
+      },
+      "anchors": [
+        {
+          "x": 0.465,
+          "y": 0.705,
+          "scale": 0.9,
+          "facing": "right",
+          "lightTint": "#fff8ed",
+          "node": "s"
+        }
+      ]
+    },
+    "pass": {
+      "label": {
+        "ko": "중앙 호텔 뷔페 테이블",
+        "en": "Central Marble Buffet",
+        "shortKo": "중앙 테이블",
+        "shortEn": "Buffet"
+      },
+      "focus": {
+        "x": 0.51,
+        "y": 0.56,
+        "zoom": 1.9
+      },
+      "anchors": [
+        {
+          "x": 0.365,
+          "y": 0.665,
+          "scale": 0.88,
+          "facing": "right",
+          "lightTint": "#fff9ef",
+          "node": "sw"
+        },
+        {
+          "x": 0.565,
+          "y": 0.665,
+          "scale": 0.88,
+          "facing": "left",
+          "lightTint": "#fff9ef",
+          "node": "se"
+        },
+        {
+          "x": 0.52,
+          "y": 0.695,
+          "scale": 0.9,
+          "facing": "right",
+          "lightTint": "#fff9ef",
+          "node": "s"
+        }
+      ]
+    }
+  },
+  "hubSlots": [
+    {
+      "x": 0.435,
+      "y": 0.580,
+      "scale": 0.96
+    },
+    {
+      "x": 0.478,
+      "y": 0.558,
+      "scale": 0.94
+    },
+    {
+      "x": 0.518,
+      "y": 0.538,
+      "scale": 0.92
+    },
+    {
+      "x": 0.555,
+      "y": 0.526,
+      "scale": 0.88
+    },
+    {
+      "x": 0.475,
+      "y": 0.598,
+      "scale": 0.98
+    },
+    {
+      "x": 0.516,
+      "y": 0.576,
+      "scale": 0.94
+    },
+    {
+      "x": 0.552,
+      "y": 0.556,
+      "scale": 0.90
+    },
+    {
+      "x": 0.578,
+      "y": 0.542,
+      "scale": 0.86
+    },
+    {
+      "x": 0.440,
+      "y": 0.552,
+      "scale": 0.92
+    },
+    {
+      "x": 0.525,
+      "y": 0.598,
+      "scale": 0.96
+    }
+  ],
+  "cast": {
+    "cat": "cast/cat.webp",
+    "fox": "cast/fox.webp",
+    "bunny": "cast/bunny.webp",
+    "bear": "cast/bear.webp",
+    "dog": "cast/fox.webp",
+    "redpanda": "cast/cat.webp",
+    "otter": "cast/bear.webp"
+  },
+  "deliverables": {
+    "korean": "deliverables/korean.webp",
+    "western": "deliverables/western.webp",
+    "mexican": "deliverables/mexican.webp",
+    "southeast": "deliverables/southeast.webp",
+    "chinese": "deliverables/chinese.webp",
+    "japanese": "deliverables/japanese.webp",
+    "pass": "deliverables/western.webp"
+  },
+  "hubDepthY": 0.625,
+  "occluders": [
+    {
+      "id": "hub_table",
+      "src": "stage/fg/hub_table.webp",
+      "depthY": 0.625
+    },
+    {
+      "id": "front_korean",
+      "src": "stage/fg/front_korean.webp",
+      "depthY": 0.675
+    },
+    {
+      "id": "front_dimsum",
+      "src": "stage/fg/front_dimsum.webp",
+      "depthY": 0.69
+    },
+    {
+      "id": "front_sushi",
+      "src": "stage/fg/front_sushi.webp",
+      "depthY": 0.78
+    }
+  ],
+  "walkGraph": {
+    "nodes": {
+      "nw": [
+        0.355,
+        0.595
+      ],
+      "n": [
+        0.47,
+        0.522
+      ],
+      "ne": [
+        0.595,
+        0.515
+      ],
+      "e": [
+        0.685,
+        0.575
+      ],
+      "se": [
+        0.615,
+        0.665
+      ],
+      "s": [
+        0.525,
+        0.7
+      ],
+      "sw": [
+        0.355,
+        0.675
+      ],
+      "w": [
+        0.315,
+        0.63
+      ]
+    },
+    "edges": [
+      [
+        "nw",
+        "n"
+      ],
+      [
+        "n",
+        "ne"
+      ],
+      [
+        "ne",
+        "e"
+      ],
+      [
+        "e",
+        "se"
+      ],
+      [
+        "se",
+        "s"
+      ],
+      [
+        "s",
+        "sw"
+      ],
+      [
+        "sw",
+        "w"
+      ],
+      [
+        "w",
+        "nw"
+      ]
+    ]
+  },
+  "colliders": [
+    {
+      "id": "hub_table",
+      "poly": [
+        [
+          0.395,
+          0.605
+        ],
+        [
+          0.495,
+          0.54
+        ],
+        [
+          0.612,
+          0.555
+        ],
+        [
+          0.6,
+          0.628
+        ],
+        [
+          0.465,
+          0.695
+        ],
+        [
+          0.395,
+          0.675
+        ]
+      ]
+    },
+    {
+      "id": "front_korean",
+      "poly": [
+        [
+          0.085,
+          0.59
+        ],
+        [
+          0.28,
+          0.67
+        ],
+        [
+          0.245,
+          0.775
+        ],
+        [
+          0.085,
+          0.675
+        ]
+      ]
+    },
+    {
+      "id": "front_sushi",
+      "poly": [
+        [
+          0.31,
+          0.74
+        ],
+        [
+          0.47,
+          0.73
+        ],
+        [
+          0.63,
+          0.745
+        ],
+        [
+          0.47,
+          0.895
+        ],
+        [
+          0.31,
+          0.81
+        ]
+      ]
+    },
+    {
+      "id": "front_dimsum",
+      "poly": [
+        [
+          0.64,
+          0.675
+        ],
+        [
+          0.815,
+          0.625
+        ],
+        [
+          0.815,
+          0.705
+        ],
+        [
+          0.685,
+          0.795
+        ],
+        [
+          0.64,
+          0.765
+        ]
+      ]
+    }
+  ]
+}

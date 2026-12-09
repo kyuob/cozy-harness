@@ -1,0 +1,42 @@
+{
+  "name": "cozy-harness",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Cozy Harness — an open-source 2.5D miniature diorama AI agent harness with 4 open-plan theme packs, foreground occlusion, disk persistence, and Git evidence cards.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kyuob/cozy-harness.git"
+  },
+  "homepage": "https://github.com/kyuob/cozy-harness",
+  "keywords": [
+    "ai-agents",
+    "claude-code",
+    "codex",
+    "antigravity",
+    "dashboard",
+    "diorama",
+    "threejs",
+    "bun"
+  ],
+  "type": "module",
+  "engines": {
+    "bun": ">=1.2.0"
+  },
+  "scripts": {
+    "dev": "bun run scripts/build.ts && bun run src/server/index.ts",
+    "build": "bun run scripts/build.ts",
+    "start": "bun run src/server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test tests",
+    "theme:validate": "bun run scripts/validate-themes.ts"
+  },
+  "dependencies": {
+    "three": "^0.175.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.2.15",
+    "@types/three": "^0.175.0",
+    "typescript": "^5.8.2"
+  }
+}

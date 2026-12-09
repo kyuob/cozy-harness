@@ -1,0 +1,168 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { extname, join, resolve } from 'node:path';
+import type { CuisineStationId, ThemePackManifest } from '../src/shared/types.ts';
+
+const THEMES_DIR = resolve(join(import.meta.dir, '..', 'themes'));
+const REQUIRED_ZONES: CuisineStationId[] = ['korean', 'western', 'mexican', 'southeast', 'chinese', 'japanese', 'pass'];
+const ALLOWED_ASSET_EXTS = new Set(['.webp', '.png', '.jpg', '.jpeg']);
+const MAX_THEME_BYTES = 8 * 1024 * 1024;
+
+let failed = false;
+
+function fail(themeId: string, msg: string): void {
+  console.error(`❌ [${themeId}] ${msg}`);
+  failed = true;
+}
+
+if (!existsSync(THEMES_DIR)) {
+  console.error('❌ themes/ directory not found');
+  process.exit(1);
+}
+
+const dirs = readdirSync(THEMES_DIR).filter((d) => /^[a-z0-9_-]{1,32}$/.test(d)).sort();
+if (!dirs.length) {
+  console.error('❌ No theme packs found under themes/');
+  process.exit(1);
+}
+
+for (const dir of dirs) {
+  const base = resolve(THEMES_DIR, dir);
+  const manifestPath = join(base, 'theme.json');
+  if (!existsSync(manifestPath)) {
+    fail(dir, 'Missing theme.json');
+    continue;
+  }
+
+  let manifest: ThemePackManifest;
+  try {
+    manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as ThemePackManifest;
+  } catch (err) {
+    fail(dir, `Invalid JSON in theme.json: ${String(err)}`);
+    continue;
+  }
+
+  if (manifest.schemaVersion !== 1) fail(dir, 'schemaVersion must be 1');
+  if (manifest.id !== dir) fail(dir, `id "${manifest.id}" must match folder name "${dir}"`);
+  if (!manifest.name?.ko || !manifest.name?.en) fail(dir, 'name.ko and name.en are required');
+
+  const checkAsset = (rel: string, label: string): number => {
+    const abs = resolve(base, rel);
+    if (!abs.startsWith(base)) {
+      fail(dir, `${label} escapes theme directory: ${rel}`);
+      return 0;
+    }
+    const ext = extname(abs).toLowerCase();
+    if (!ALLOWED_ASSET_EXTS.has(ext)) {
+      fail(dir, `${label} has disallowed extension (${ext}): ${rel}`);
+      return 0;
+    }
+    if (!existsSync(abs)) {
+      fail(dir, `${label} file missing: ${rel}`);
+      return 0;
+    }
+    return statSync(abs).size;
+  };
+
+  let totalBytes = statSync(manifestPath).size;
+  totalBytes += checkAsset(manifest.stage?.bg ?? '', 'stage.bg');
+
+  for (const occ of manifest.occluders ?? []) {
+    if (!occ.id || !occ.src) fail(dir, 'Occluder missing id or src');
+    if (occ.depthY < 0 || occ.depthY > 1) fail(dir, `Occluder "${occ.id}" depthY out of 0..1 bounds`);
+    totalBytes += checkAsset(occ.src, `occluders.${occ.id}`);
+  }
+
+  const pointInPoly = (px: number, py: number, poly: Array<[number, number]>): boolean => {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i]!;
+      const [xj, yj] = poly[j]!;
+      if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  };
+
+  for (const col of manifest.colliders ?? []) {
+    if (!col.id || !col.poly || col.poly.length < 3) {
+      fail(dir, `Collider "${col.id ?? '?'}" must have at least 3 vertices`);
+    }
+  }
+
+  if (manifest.walkGraph) {
+    const nodeIds = new Set(Object.keys(manifest.walkGraph.nodes));
+    for (const [id, [nx, ny]] of Object.entries(manifest.walkGraph.nodes)) {
+      if (nx < 0 || nx > 1 || ny < 0 || ny > 1) fail(dir, `walkGraph node "${id}" out of 0..1 bounds`);
+      for (const col of manifest.colliders ?? []) {
+        if (col.poly.length >= 3 && pointInPoly(nx, ny, col.poly)) {
+          fail(dir, `walkGraph node "${id}" sits inside collider "${col.id}"`);
+        }
+      }
+    }
+    const adj = new Map<string, string[]>();
+    for (const id of nodeIds) adj.set(id, []);
+    for (const [a, b] of manifest.walkGraph.edges) {
+      if (!nodeIds.has(a) || !nodeIds.has(b)) {
+        fail(dir, `walkGraph edge references unknown node: ${a} -> ${b}`);
+        continue;
+      }
+      adj.get(a)!.push(b);
+      adj.get(b)!.push(a);
+    }
+    if (nodeIds.size > 1) {
+      const start = [...nodeIds][0]!;
+      const visited = new Set<string>([start]);
+      const queue = [start];
+      while (queue.length) {
+        const cur = queue.shift()!;
+        for (const nxt of adj.get(cur) ?? []) {
+          if (!visited.has(nxt)) {
+            visited.add(nxt);
+            queue.push(nxt);
+          }
+        }
+      }
+      if (visited.size !== nodeIds.size) {
+        fail(dir, `walkGraph is disconnected (${visited.size}/${nodeIds.size} reachable)`);
+      }
+    }
+  }
+
+  for (const z of REQUIRED_ZONES) {
+    const zone = manifest.zones?.[z];
+    if (!zone || !zone.anchors?.length) {
+      fail(dir, `Missing zone or anchors for "${z}"`);
+      continue;
+    }
+    for (const a of zone.anchors) {
+      if (a.x < 0 || a.x > 1 || a.y < 0 || a.y > 1) {
+        fail(dir, `Anchor out of 0..1 bounds in zone "${z}"`);
+      }
+      for (const col of manifest.colliders ?? []) {
+        if (col.poly.length >= 3 && pointInPoly(a.x, a.y, col.poly)) {
+          fail(dir, `Anchor (${a.x}, ${a.y}) in zone "${z}" sits inside collider "${col.id}"`);
+        }
+      }
+    }
+  }
+
+  if (!manifest.hubSlots?.length) fail(dir, 'hubSlots must have at least 1 slot');
+  for (const [sp, rel] of Object.entries(manifest.cast ?? {})) {
+    totalBytes += checkAsset(rel, `cast.${sp}`);
+  }
+  for (const [st, rel] of Object.entries(manifest.deliverables ?? {})) {
+    totalBytes += checkAsset(rel, `deliverables.${st}`);
+  }
+  if (!existsSync(join(base, 'CREDITS.md'))) {
+    fail(dir, 'Missing CREDITS.md (required for open-source provenance)');
+  }
+  if (totalBytes > MAX_THEME_BYTES) {
+    fail(dir, `Theme size ${(totalBytes / 1024 / 1024).toFixed(2)} MB exceeds 8 MB budget`);
+  } else {
+    console.log(`✅ [${dir}] valid (${(totalBytes / 1024).toFixed(0)} KB, ${Object.keys(manifest.cast ?? {}).length} cast, ${manifest.hubSlots?.length ?? 0} hub slots)`);
+  }
+}
+
+if (failed) process.exit(1);
+console.log(`All ${dirs.length} theme pack(s) validated cleanly.`);

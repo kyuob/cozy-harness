@@ -1,0 +1,97 @@
+import { basename } from 'node:path';
+import { parseArgs } from 'node:util';
+import { STATIONS, type AgentProvider, type HarnessHookEvent } from '../src/shared/types.ts';
+
+const TIMEOUT_MS = 250;
+const DEFAULT_URL = 'http://127.0.0.1:4318/api/hook';
+const providers: readonly AgentProvider[] = ['claude', 'codex', 'antigravity', 'gemini', 'custom'];
+const nativeKinds = new Map<string, HarnessHookEvent['kind']>([
+  ['SessionStart', 'session_start'],
+  ['UserPromptSubmit', 'turn_start'],
+  ['PreInvocation', 'turn_start'],
+  ['PreToolUse', 'tool_start'],
+  ['PostToolUse', 'tool_end'],
+  ['PermissionRequest', 'requires_action'],
+  ['SubagentStart', 'delegate'],
+  ['Stop', 'turn_end'],
+  ['PostToolUseFailure', 'error'],
+  ['SessionEnd', 'session_end'],
+]);
+const kinds = [...nativeKinds.values()];
+
+function asObject(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' ? value as Record<string, unknown> : {};
+}
+
+function asString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+async function readStdin(): Promise<Record<string, unknown>> {
+  if (process.stdin.isTTY) return {};
+  const input = await Promise.race([Bun.stdin.text(), Bun.sleep(TIMEOUT_MS).then(() => '')]);
+  return input.trim() ? asObject(JSON.parse(input)) : {};
+}
+
+function watchedSessionId(input: Record<string, unknown>, provider?: AgentProvider): string | undefined {
+  const nativeId = asString(input.session_id) ?? asString(input.conversationId);
+  const transcriptPath = asString(input.transcript_path);
+  const transcriptId = transcriptPath?.endsWith('.jsonl') ? basename(transcriptPath, '.jsonl') : undefined;
+  const sessionId = provider === 'claude' || provider === 'codex' ? transcriptId || nativeId : nativeId;
+  if (!sessionId?.trim()) return undefined;
+  // Use the same IDs as the transcript watcher for native provider payloads.
+  switch (provider) {
+    case 'claude': return `claude:${sessionId.slice(0, 8)}`;
+    case 'codex': return `codex:${sessionId.slice(-8)}`;
+    case 'antigravity': return `agy:${sessionId.slice(0, 8)}`;
+    default: return sessionId;
+  }
+}
+
+async function sendHook(): Promise<void> {
+  const { values } = parseArgs({
+    args: Bun.argv.slice(2),
+    options: {
+      session: { type: 'string' },
+      provider: { type: 'string' },
+      kind: { type: 'string' },
+      tool: { type: 'string' },
+      summary: { type: 'string' },
+    },
+  });
+  const input = values.session && values.kind ? {} : await readStdin();
+  const provider = providers.find((candidate) => candidate === (values.provider ?? input.provider));
+  const sessionId = values.session ?? asString(input.sessionId) ?? watchedSessionId(input, provider);
+  const nativeKind = asString(input.hook_event_name) ?? asString(input.hookEventName);
+  const rawKind = values.kind ?? input.kind ?? nativeKinds.get(nativeKind ?? '');
+  const kind = kinds.find((candidate) => candidate === rawKind);
+  if (!sessionId?.trim() || !kind) return;
+
+  const event: HarnessHookEvent = {
+    sessionId,
+    provider,
+    kind,
+    toolName: values.tool ?? asString(input.toolName) ?? asString(input.tool_name) ?? asString(asObject(input.toolCall).name),
+    summary: values.summary ?? asString(input.summary),
+    name: asString(input.name),
+    cwd: input.cwd === null ? null : asString(input.cwd),
+    parentId: input.parentId === null ? null : asString(input.parentId),
+    station: STATIONS.find(({ id }) => id === input.station)?.id,
+    timestamp: typeof input.timestamp === 'number' && Number.isFinite(input.timestamp) ? input.timestamp : undefined,
+  };
+
+  await fetch(Bun.env.COZY_HARNESS_URL || DEFAULT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(event),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+}
+
+try {
+  await sendHook();
+} catch {
+  // Hook delivery is best effort.
+} finally {
+  process.exit(0);
+}

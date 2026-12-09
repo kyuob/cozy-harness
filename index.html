@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Cozy Harness — 2.5D Miniature Diorama AI Agent Harness</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍽️</text></svg>" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="stage">
+    <canvas id="kitchen-canvas" class="kitchen-canvas"></canvas>
+    <div id="chef-labels" class="chef-labels"></div>
+
+    <header class="topbar">
+      <div class="brand">
+        <span id="brand-icon" class="brand-icon">🍽️</span>
+        <div>
+          <strong id="brand-title">COZY HARNESS</strong>
+          <div id="stat-chefs" class="stat-line">로딩 중…</div>
+        </div>
+      </div>
+
+      <div id="theme-bar" class="seg-group theme-group" role="group" aria-label="Theme"></div>
+
+      <div class="top-controls">
+        <div class="seg-group" role="group" aria-label="Mode">
+          <button type="button" data-mode="hybrid" class="active">Hybrid</button>
+          <button type="button" data-mode="live">Live</button>
+          <button type="button" data-mode="demo">Demo</button>
+        </div>
+        <button id="btn-toggle-labels" class="glass-btn" type="button">🏷️ 이름표</button>
+        <button id="btn-toggle-drawer" class="glass-btn" type="button">📋 주문표</button>
+        <button id="btn-lang" class="glass-btn" type="button">KO</button>
+      </div>
+    </header>
+
+    <aside id="kitchen-drawer" class="drawer hidden">
+      <div class="board-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected="false" class="board-tab" data-tab="orders" id="tab-orders">📋 대기 (0)</button>
+        <button type="button" role="tab" aria-selected="false" class="board-tab" data-tab="cooking" id="tab-cooking">⚡ 진행중 (0)</button>
+        <button type="button" role="tab" aria-selected="true" class="board-tab active" data-tab="served" id="tab-served">✅ 완료 (0)</button>
+      </div>
+
+      <div id="pane-orders" class="drawer-section hidden">
+        <form id="order-form" class="order-form">
+          <select id="order-agent" class="order-select" aria-label="Target Agent">
+            <option value="claude">Claude Code</option>
+            <option value="codex">Codex CLI</option>
+            <option value="antigravity">Antigravity</option>
+            <option value="gemini">Gemini CLI</option>
+            <option value="custom">Custom</option>
+          </select>
+          <input id="order-input" class="order-input" type="text" placeholder="에이전트에 전달할 작업 입력…" maxlength="80" />
+          <button type="submit" class="glass-btn sm active">추가</button>
+        </form>
+        <div id="orders-list" class="roster-list"></div>
+      </div>
+
+      <div id="pane-cooking" class="drawer-section hidden">
+        <div id="cooking-list" class="roster-list"></div>
+      </div>
+
+      <div id="pane-served" class="drawer-section hidden">
+        <div class="served-head">
+          <span id="served-hint" class="served-hint">미확인 완료 결과물 (클릭해 상세 확인)</span>
+          <button id="btn-ack-all" type="button" class="glass-btn sm">✨ 모두 확인</button>
+        </div>
+        <div id="served-list" class="roster-list"></div>
+      </div>
+
+      <div class="drawer-section">
+        <h3 id="hdr-demo-actions">⚡ 데모 이벤트 테스트</h3>
+        <div class="demo-actions">
+          <button type="button" class="glass-btn sm" data-demo="requires_action">❓ 승인요청</button>
+          <button type="button" class="glass-btn sm" data-demo="delegate">🔔 작업위임</button>
+          <button type="button" class="glass-btn sm" data-demo="done">✅ 작업완료</button>
+          <button type="button" class="glass-btn sm" data-demo="error">⚠️ 오류발생</button>
+        </div>
+      </div>
+      <div class="drawer-section">
+        <h3 id="hdr-event-feed">🧾 실시간 에이전트 로그</h3>
+        <div id="event-feed" class="event-feed"></div>
+      </div>
+    </aside>
+
+    <section id="chef-inspector" class="inspector hidden">
+      <button id="btn-close-inspector" class="close-x" type="button" aria-label="Close">✕</button>
+      <strong id="insp-title"></strong>
+      <div id="insp-meta" class="insp-meta"></div>
+      <p id="insp-summary" class="insp-summary"></p>
+      <code id="insp-tool" class="insp-tool"></code>
+      <div id="insp-evidence" class="insp-evidence hidden"></div>
+      <div id="insp-actions" class="insp-actions hidden">
+        <button id="btn-ack-dish" type="button" class="glass-btn sm active">✅ 수락</button>
+        <button id="btn-followup-dish" type="button" class="glass-btn sm">🔁 후속 주문</button>
+        <button id="btn-dismiss-dish" type="button" class="glass-btn sm">🗑 무시</button>
+      </div>
+    </section>
+
+    <footer class="bottom-dock">
+      <div id="station-bar" class="station-bar"></div>
+    </footer>
+  </div>
+
+  <script type="module" src="/main.js"></script>
+</body>
+</html>

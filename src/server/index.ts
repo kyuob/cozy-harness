@@ -1,0 +1,297 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { extname, join, resolve, sep } from 'node:path';
+import type { ServerWebSocket } from 'bun';
+import {
+  STATION_BY_ID,
+  type AgentProvider,
+  type CuisineStationId,
+  type HarnessHookEvent,
+  type HarnessMode,
+  type ThemePackManifest,
+} from '../shared/types.ts';
+import { KitchenHarnessState } from './fsm.ts';
+import { loadPersistedState, savePersistedState } from './persistence.ts';
+import { DemoKitchenSimulator, LocalSessionWatcher } from './sources.ts';
+
+const PORT = Number(process.env.PORT ?? 4318);
+const HOST = process.env.HOST ?? '127.0.0.1';
+const ROOT_DIR = resolve(join(import.meta.dir, '..', '..'));
+const PUBLIC_DIR = resolve(join(ROOT_DIR, 'public'));
+const THEMES_DIR = resolve(join(ROOT_DIR, 'themes'));
+const MAX_BODY_BYTES = 16_384;
+
+const VALID_KINDS = new Set<HarnessHookEvent['kind']>([
+  'session_start', 'turn_start', 'tool_start', 'tool_end',
+  'requires_action', 'delegate', 'turn_end', 'error', 'session_end',
+]);
+const VALID_PROVIDERS = new Set<AgentProvider>(['claude', 'codex', 'antigravity', 'gemini', 'custom']);
+const VALID_DEMO_KINDS = new Set(['requires_action', 'delegate', 'done', 'error'] as const);
+const ALLOWED_THEME_EXTS = new Set(['.json', '.webp', '.png', '.jpg', '.jpeg']);
+
+function isAllowedOrigin(req: Request): boolean {
+  const origin = req.headers.get('origin');
+  if (!origin) return true;
+  try {
+    const u = new URL(origin);
+    return u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname === '::1' || u.hostname === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedHost(req: Request): boolean {
+  const host = req.headers.get('host');
+  if (!host) return true;
+  const hostname = host.replace(/:\d+$/, '').toLowerCase();
+  return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '[::1]';
+}
+
+async function readJsonBody<T>(req: Request): Promise<{ ok: true; data: T } | { ok: false; status: number; error: string }> {
+  const ct = req.headers.get('content-type') ?? '';
+  if (!ct.toLowerCase().includes('application/json')) {
+    return { ok: false, status: 415, error: 'Content-Type must be application/json' };
+  }
+  const len = Number(req.headers.get('content-length') ?? '0');
+  if (len > MAX_BODY_BYTES) {
+    return { ok: false, status: 413, error: 'Payload too large' };
+  }
+  const text = await req.text();
+  if (text.length > MAX_BODY_BYTES) {
+    return { ok: false, status: 413, error: 'Payload too large' };
+  }
+  try {
+    return { ok: true, data: JSON.parse(text) as T };
+  } catch {
+    return { ok: false, status: 400, error: 'Invalid JSON payload' };
+  }
+}
+
+export function discoverThemePacks(themesDir = THEMES_DIR): ThemePackManifest[] {
+  if (!existsSync(themesDir)) return [];
+  const packs: ThemePackManifest[] = [];
+  for (const dirName of readdirSync(themesDir).sort()) {
+    if (!/^[a-z0-9_-]{1,32}$/.test(dirName)) continue;
+    const manifestPath = resolve(themesDir, dirName, 'theme.json');
+    if (!manifestPath.startsWith(themesDir + sep) || !existsSync(manifestPath)) continue;
+    try {
+      const parsed = JSON.parse(readFileSync(manifestPath, 'utf8')) as ThemePackManifest;
+      if (parsed?.schemaVersion === 1 && parsed.id === dirName && parsed.stage?.bg) {
+        packs.push(parsed);
+      }
+    } catch {
+      // Skip malformed theme pack manifests safely.
+    }
+  }
+  const PREFERRED_ORDER = ['buffet', 'coworking', 'airport', 'library'];
+  packs.sort((a, b) => {
+    const ia = PREFERRED_ORDER.indexOf(a.id);
+    const ib = PREFERRED_ORDER.indexOf(b.id);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return a.id.localeCompare(b.id);
+  });
+  return packs;
+}
+
+const state = new KitchenHarnessState();
+state.hydrate(loadPersistedState());
+
+const clients = new Set<ServerWebSocket<unknown>>();
+
+function persistAndBroadcast(): void {
+  savePersistedState(state.exportPersisted());
+  broadcast();
+}
+
+function broadcast(): void {
+  if (!clients.size) return;
+  const payload = JSON.stringify({ type: 'snapshot', data: state.snapshot() });
+  for (const ws of clients) {
+    try {
+      ws.send(payload);
+    } catch {
+      clients.delete(ws);
+    }
+  }
+}
+
+const watcher = new LocalSessionWatcher(state, persistAndBroadcast);
+const simulator = new DemoKitchenSimulator(state, broadcast);
+watcher.start();
+simulator.start();
+
+const server = Bun.serve({
+  hostname: HOST,
+  port: PORT,
+  async fetch(req, srv) {
+    if (!isAllowedHost(req) || !isAllowedOrigin(req)) {
+      return Response.json({ ok: false, error: 'Forbidden origin or host' }, { status: 403 });
+    }
+
+    const url = new URL(req.url);
+
+    if (url.pathname === '/ws') {
+      if (srv.upgrade(req)) return undefined;
+      return new Response('Upgrade failed', { status: 400 });
+    }
+
+    if (url.pathname === '/api/snapshot' && req.method === 'GET') {
+      return Response.json(state.snapshot());
+    }
+
+    if (url.pathname === '/api/themes' && req.method === 'GET') {
+      return Response.json({ themes: discoverThemePacks() });
+    }
+
+    if (url.pathname === '/api/hook' && req.method === 'POST') {
+      const parsed = await readJsonBody<HarnessHookEvent>(req);
+      if (!parsed.ok) return Response.json({ ok: false, error: parsed.error }, { status: parsed.status });
+      const body = parsed.data;
+      if (typeof body?.sessionId !== 'string' || !body.sessionId.trim() || body.sessionId.length > 128) {
+        return Response.json({ ok: false, error: 'Valid sessionId is required' }, { status: 400 });
+      }
+      if (!VALID_KINDS.has(body.kind)) {
+        return Response.json({ ok: false, error: 'Invalid event kind' }, { status: 400 });
+      }
+      if (body.provider !== undefined && !VALID_PROVIDERS.has(body.provider)) {
+        return Response.json({ ok: false, error: 'Invalid provider' }, { status: 400 });
+      }
+      if (body.station !== undefined && !STATION_BY_ID.has(body.station)) {
+        return Response.json({ ok: false, error: 'Invalid station' }, { status: 400 });
+      }
+      if (body.parentId !== undefined && body.parentId !== null && (typeof body.parentId !== 'string' || body.parentId.length > 128)) {
+        return Response.json({ ok: false, error: 'Invalid parentId' }, { status: 400 });
+      }
+      if (body.timestamp !== undefined) {
+        const maxFuture = Date.now() + 5 * 60_000;
+        if (typeof body.timestamp !== 'number' || !Number.isFinite(body.timestamp) || body.timestamp < 0 || body.timestamp > maxFuture) {
+          return Response.json({ ok: false, error: 'Invalid timestamp' }, { status: 400 });
+        }
+      }
+      state.applyEvent(body, false);
+      persistAndBroadcast();
+      return Response.json({ ok: true });
+    }
+
+    if (url.pathname === '/api/mode' && req.method === 'POST') {
+      const parsed = await readJsonBody<{ mode?: HarnessMode }>(req);
+      if (!parsed.ok) return Response.json({ ok: false, error: parsed.error }, { status: parsed.status });
+      const mode = parsed.data.mode;
+      if (mode !== 'hybrid' && mode !== 'live' && mode !== 'demo') {
+        return Response.json({ ok: false, error: 'Invalid mode' }, { status: 400 });
+      }
+      state.setMode(mode);
+      broadcast();
+      return Response.json({ ok: true, mode });
+    }
+
+    if (url.pathname === '/api/demo/trigger' && req.method === 'POST') {
+      const parsed = await readJsonBody<{ kind?: 'requires_action' | 'delegate' | 'done' | 'error' }>(req);
+      if (!parsed.ok) return Response.json({ ok: false, error: parsed.error }, { status: parsed.status });
+      const kind = parsed.data.kind ?? 'requires_action';
+      if (!VALID_DEMO_KINDS.has(kind)) {
+        return Response.json({ ok: false, error: 'Invalid demo kind' }, { status: 400 });
+      }
+      simulator.triggerScenario(kind);
+      return Response.json({ ok: true });
+    }
+
+    if (url.pathname === '/api/orders' && req.method === 'POST') {
+      const parsed = await readJsonBody<{
+        title?: string;
+        provider?: 'claude' | 'codex' | 'antigravity' | 'gemini' | 'custom';
+        station?: CuisineStationId;
+        cwd?: string;
+        prompt?: string;
+      }>(req);
+      if (!parsed.ok) return Response.json({ ok: false, error: parsed.error }, { status: parsed.status });
+      const title = typeof parsed.data.title === 'string' ? parsed.data.title.trim() : '';
+      if (!title) {
+        return Response.json({ ok: false, error: 'title is required' }, { status: 400 });
+      }
+      const validProviders = new Set(['claude', 'codex', 'antigravity', 'gemini', 'custom']);
+      const provider = parsed.data.provider && validProviders.has(parsed.data.provider) ? parsed.data.provider : 'claude';
+      const providerStationMap: Record<string, CuisineStationId> = {
+        claude: 'korean',
+        codex: 'western',
+        antigravity: 'mexican',
+        gemini: 'southeast',
+        custom: 'chinese',
+      };
+      const station = parsed.data.station && STATION_BY_ID.has(parsed.data.station)
+        ? parsed.data.station
+        : (providerStationMap[provider] ?? 'korean');
+      const order = state.addOrder(title, station, false, Date.now(), {
+        provider,
+        cwd: parsed.data.cwd ?? null,
+        prompt: parsed.data.prompt ?? null,
+      });
+      persistAndBroadcast();
+      return Response.json({ ok: true, order });
+    }
+
+    if (url.pathname.startsWith('/api/orders/') && req.method === 'DELETE') {
+      const orderId = decodeURIComponent(url.pathname.slice('/api/orders/'.length));
+      const removed = state.removeOrder(orderId);
+      if (removed) persistAndBroadcast();
+      return Response.json({ ok: removed });
+    }
+
+    if (url.pathname === '/api/dishes/ack-all' && req.method === 'POST') {
+      const removed = state.acknowledgeAllDishes();
+      if (removed > 0) persistAndBroadcast();
+      return Response.json({ ok: true, removed });
+    }
+
+    if (url.pathname.startsWith('/api/dishes/') && url.pathname.endsWith('/followup') && req.method === 'POST') {
+      const dishId = decodeURIComponent(url.pathname.slice('/api/dishes/'.length, -'/followup'.length));
+      const order = state.followupDish(dishId);
+      if (order) persistAndBroadcast();
+      return Response.json({ ok: !!order, order });
+    }
+
+    if (
+      url.pathname.startsWith('/api/dishes/') &&
+      (url.pathname.endsWith('/ack') || url.pathname.endsWith('/dismiss')) &&
+      req.method === 'POST'
+    ) {
+      const isDismiss = url.pathname.endsWith('/dismiss');
+      const suffix = isDismiss ? '/dismiss' : '/ack';
+      const dishId = decodeURIComponent(url.pathname.slice('/api/dishes/'.length, -suffix.length));
+      const removed = isDismiss ? state.dismissDish(dishId) : state.acknowledgeDish(dishId);
+      if (removed) persistAndBroadcast();
+      return Response.json({ ok: removed });
+    }
+
+    // Serve local theme pack image/json assets safely (strict allowlist: no JS/HTML/SVG!)
+    if (url.pathname.startsWith('/themes/') && req.method === 'GET') {
+      const relTheme = url.pathname.slice('/themes/'.length);
+      const target = resolve(THEMES_DIR, relTheme);
+      const ext = extname(target).toLowerCase();
+      if (target.startsWith(THEMES_DIR + sep) && ALLOWED_THEME_EXTS.has(ext) && existsSync(target)) {
+        return new Response(Bun.file(target));
+      }
+      return new Response('Not Found', { status: 404 });
+    }
+
+    const rel = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
+    const filePath = resolve(PUBLIC_DIR, rel);
+    if (filePath.startsWith(PUBLIC_DIR + sep) && existsSync(filePath)) {
+      return new Response(Bun.file(filePath));
+    }
+    return new Response('Not Found', { status: 404 });
+  },
+  websocket: {
+    open(ws) {
+      clients.add(ws);
+      ws.send(JSON.stringify({ type: 'snapshot', data: state.snapshot() }));
+    },
+    close(ws) {
+      clients.delete(ws);
+    },
+    message() {},
+  },
+});
+
+console.log(`🏡 Cozy Harness running at http://${HOST}:${server.port}`);
