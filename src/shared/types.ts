@@ -112,6 +112,7 @@ export interface ThemePackManifest {
   stage: {
     bg: string;
     aspect: number; // width / height, e.g. 16/9
+    mode?: 'living' | 'sprites'; // 'living' = integrated artwork hotspots + live FX; 'sprites' = movable cast sprites
     steamSpots?: Array<{ x: number; y: number }>;
   };
   occluders?: ThemeOccluder[];

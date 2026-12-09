@@ -82,7 +82,7 @@ export function discoverThemePacks(themesDir = THEMES_DIR): ThemePackManifest[] 
       // Skip malformed theme pack manifests safely.
     }
   }
-  const PREFERRED_ORDER = ['buffet', 'coworking', 'airport', 'library'];
+  const PREFERRED_ORDER = ['buffet', 'coworking', 'airport', 'studio', 'library'];
   packs.sort((a, b) => {
     const ia = PREFERRED_ORDER.indexOf(a.id);
     const ib = PREFERRED_ORDER.indexOf(b.id);

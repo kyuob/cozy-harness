@@ -1,0 +1,262 @@
+{
+  "schemaVersion": 1,
+  "id": "studio",
+  "icon": "🎮",
+  "name": {
+    "ko": "크리에이티브 회사",
+    "en": "Creative Studio HQ"
+  },
+  "brandTitle": "COZY HARNESS",
+  "servedHint": {
+    "ko": "중앙 런치 쇼케이스에 전시된 완료 결과물",
+    "en": "Completed deliverables on the central launch showcase"
+  },
+  "backgroundHex": "#f5efe6",
+  "stage": {
+    "bg": "stage/bg.webp",
+    "aspect": 1.7777778,
+    "mode": "living",
+    "steamSpots": [
+      {
+        "x": 0.635,
+        "y": 0.625
+      }
+    ]
+  },
+  "zones": {
+    "korean": {
+      "label": {
+        "ko": "엔지니어링 개발실",
+        "en": "Engineering Pod",
+        "shortKo": "개발실",
+        "shortEn": "Eng"
+      },
+      "focus": {
+        "x": 0.36,
+        "y": 0.31,
+        "zoom": 1.75
+      },
+      "anchors": [
+        {
+          "x": 0.33,
+          "y": 0.315,
+          "scale": 0.98
+        },
+        {
+          "x": 0.42,
+          "y": 0.285,
+          "scale": 0.92
+        },
+        {
+          "x": 0.275,
+          "y": 0.295,
+          "scale": 0.88
+        }
+      ]
+    },
+    "western": {
+      "label": {
+        "ko": "아트·일러스트 스튜디오",
+        "en": "Art & Design Studio",
+        "shortKo": "아트실",
+        "shortEn": "Art"
+      },
+      "focus": {
+        "x": 0.63,
+        "y": 0.3,
+        "zoom": 1.75
+      },
+      "anchors": [
+        {
+          "x": 0.665,
+          "y": 0.32,
+          "scale": 0.98
+        },
+        {
+          "x": 0.585,
+          "y": 0.29,
+          "scale": 0.9
+        },
+        {
+          "x": 0.625,
+          "y": 0.245,
+          "scale": 0.88
+        }
+      ]
+    },
+    "mexican": {
+      "label": {
+        "ko": "사운드 믹싱·신스 부스",
+        "en": "Sound & Synth Booth",
+        "shortKo": "사운드",
+        "shortEn": "Sound"
+      },
+      "focus": {
+        "x": 0.2,
+        "y": 0.54,
+        "zoom": 1.8
+      },
+      "anchors": [
+        {
+          "x": 0.215,
+          "y": 0.545,
+          "scale": 1.0
+        },
+        {
+          "x": 0.155,
+          "y": 0.56,
+          "scale": 0.92
+        }
+      ]
+    },
+    "southeast": {
+      "label": {
+        "ko": "QA 아케이드 테스트존",
+        "en": "QA Arcade Zone",
+        "shortKo": "QA존",
+        "shortEn": "QA"
+      },
+      "focus": {
+        "x": 0.34,
+        "y": 0.68,
+        "zoom": 1.8
+      },
+      "anchors": [
+        {
+          "x": 0.35,
+          "y": 0.665,
+          "scale": 1.0
+        },
+        {
+          "x": 0.275,
+          "y": 0.675,
+          "scale": 0.92
+        }
+      ]
+    },
+    "chinese": {
+      "label": {
+        "ko": "도넛·커피 팬트리",
+        "en": "Donut & Coffee Pantry",
+        "shortKo": "팬트리",
+        "shortEn": "Pantry"
+      },
+      "focus": {
+        "x": 0.61,
+        "y": 0.7,
+        "zoom": 1.8
+      },
+      "anchors": [
+        {
+          "x": 0.58,
+          "y": 0.725,
+          "scale": 1.0
+        }
+      ]
+    },
+    "japanese": {
+      "label": {
+        "ko": "글래스 서버실",
+        "en": "Glass Server Room",
+        "shortKo": "서버실",
+        "shortEn": "Servers"
+      },
+      "focus": {
+        "x": 0.82,
+        "y": 0.5,
+        "zoom": 1.8
+      },
+      "anchors": [
+        {
+          "x": 0.825,
+          "y": 0.505,
+          "scale": 0.96
+        }
+      ]
+    },
+    "pass": {
+      "label": {
+        "ko": "중앙 런치 쇼케이스",
+        "en": "Central Launch Showcase",
+        "shortKo": "쇼케이스",
+        "shortEn": "Showcase"
+      },
+      "focus": {
+        "x": 0.5,
+        "y": 0.5,
+        "zoom": 1.85
+      },
+      "anchors": [
+        {
+          "x": 0.495,
+          "y": 0.505,
+          "scale": 0.96
+        },
+        {
+          "x": 0.465,
+          "y": 0.525,
+          "scale": 0.94
+        },
+        {
+          "x": 0.53,
+          "y": 0.525,
+          "scale": 0.94
+        }
+      ]
+    }
+  },
+  "hubSlots": [
+    {
+      "x": 0.498,
+      "y": 0.475,
+      "scale": 0.98
+    },
+    {
+      "x": 0.462,
+      "y": 0.498,
+      "scale": 0.95
+    },
+    {
+      "x": 0.534,
+      "y": 0.498,
+      "scale": 0.95
+    },
+    {
+      "x": 0.498,
+      "y": 0.53,
+      "scale": 1.0
+    },
+    {
+      "x": 0.468,
+      "y": 0.528,
+      "scale": 0.96
+    },
+    {
+      "x": 0.53,
+      "y": 0.528,
+      "scale": 0.96
+    },
+    {
+      "x": 0.47,
+      "y": 0.478,
+      "scale": 0.92
+    },
+    {
+      "x": 0.528,
+      "y": 0.478,
+      "scale": 0.92
+    },
+    {
+      "x": 0.498,
+      "y": 0.502,
+      "scale": 0.96
+    },
+    {
+      "x": 0.498,
+      "y": 0.452,
+      "scale": 0.9
+    }
+  ],
+  "cast": {},
+  "deliverables": {}
+}

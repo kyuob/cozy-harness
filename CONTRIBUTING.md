@@ -22,7 +22,7 @@ bun test tests
 
 1. Create `themes/<your-theme-id>/` (lowercase alphanumeric, `-`, `_`, max 32 chars).
 2. Add `theme.json` (`schemaVersion: 1`, `id` matching the folder name) using [themes/buffet/theme.json](themes/buffet/theme.json) as a reference.
-3. **Open-Plan Single-Hall Rule:** Design your diorama as one open hall wrapped by outer walls with a central hub table (like Buffet, Co-Working Loft, Skyport Terminal, and Botanical Library). Avoid interior partition walls or maze-like sub-rooms so 2.5D depth sorting and walkways stay crisp and natural.
+3. **Living Diorama Mode (Recommended):** Set `"mode": "living"` in `stage` to paint 5–8 seated/working animal specialists directly into `stage/bg.webp` and map up to 12 workstation anchors for clean, zero-clipping live activity effects (workstation glow, floating sparkles, alert halos, and central hub beacons). Both open-plan halls and multi-zone studio layouts work cleanly in Living Diorama mode.
 4. Include:
    - `stage/bg.webp` (16:9 diorama stage)
    - `cast/*.webp` (transparent character sprites)

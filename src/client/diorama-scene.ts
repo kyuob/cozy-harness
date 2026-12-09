@@ -104,10 +104,12 @@ interface ChefSpriteActor {
   station: CuisineStationId;
   mobility: MobilityProfile;
   state: AgentChefSlot['state'];
+  livingMode: boolean;
   root: THREE.Group;
   sprite: THREE.Mesh;
   shadow: THREE.Mesh;
   alertHalo: THREE.Mesh;
+  motes: THREE.Mesh[];
   baseX: number;
   baseY: number;
   homeX: number;
@@ -183,8 +185,11 @@ export function createDioramaScene(
   }
 
   const shadowTex = makeRadialTexture('rgba(32, 20, 10, 0.54)', 'rgba(32, 20, 10, 0.22)', 'rgba(32, 20, 10, 0)');
-  const goldGlowTex = makeRadialTexture('rgba(255, 214, 102, 0.72)', 'rgba(255, 198, 72, 0.28)', 'rgba(255, 198, 72, 0)');
+  const goldGlowTex = makeRadialTexture('rgba(255, 224, 128, 0.78)', 'rgba(255, 204, 88, 0.30)', 'rgba(255, 204, 88, 0)');
+  const workGlowTex = makeRadialTexture('rgba(255, 236, 170, 0.56)', 'rgba(255, 214, 118, 0.22)', 'rgba(255, 214, 118, 0)');
+  const thinkGlowTex = makeRadialTexture('rgba(150, 218, 255, 0.56)', 'rgba(120, 195, 255, 0.20)', 'rgba(120, 195, 255, 0)');
   const alertTex = makeRadialTexture('rgba(255, 166, 48, 0.85)', 'rgba(255, 128, 32, 0.35)', 'rgba(255, 128, 32, 0)');
+  const errorTex = makeRadialTexture('rgba(255, 96, 86, 0.78)', 'rgba(255, 80, 70, 0.28)', 'rgba(255, 80, 70, 0)');
   const steamTex = makeRadialTexture('rgba(255, 252, 245, 0.55)', 'rgba(255, 248, 236, 0.22)', 'rgba(255, 248, 236, 0)');
 
   // Layer 1: Background diorama stage plane
@@ -488,6 +493,7 @@ export function createDioramaScene(
   function syncChefs(chefs: readonly AgentChefSlot[]): void {
     lastChefs = chefs;
     if (!activeTheme) return;
+    const isLiving = activeTheme.stage.mode === 'living';
     const seen = new Set<string>();
 
     for (const slot of chefs) {
@@ -497,14 +503,17 @@ export function createDioramaScene(
       if (existing) {
         const prevState = existing.state;
         existing.station = slot.station;
-        existing.mobility = resolveMobility(slot);
+        existing.mobility = isLiving ? 'anchored' : resolveMobility(slot);
         existing.homeX = pos.x;
         existing.homeY = pos.y;
         existing.homeNode = pos.node;
         existing.baseScale = pos.scale;
         existing.state = slot.state;
-        // On task completion, non-anchored staff walk along open floor corridors toward the central table!
-        if (
+        if (isLiving) {
+          existing.baseX = pos.x;
+          existing.baseY = pos.y;
+          existing.waypoints = [];
+        } else if (
           slot.state === 'done' &&
           prevState !== 'done' &&
           existing.mobility !== 'anchored' &&
@@ -519,9 +528,80 @@ export function createDioramaScene(
         continue;
       }
 
-      const relSprite = activeTheme.cast[slot.species] ?? Object.values(activeTheme.cast)[0]!;
       const root = new THREE.Group();
       root.position.set(pos.x, pos.y, 1);
+
+      if (isLiving) {
+        // Living Diorama mode: character is already painted into the diorama artwork!
+        // Add warm ambient work-glow, alert ring, floating activity sparkles, and invisible click hitbox.
+        const shadow = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.55, 1.35),
+          new THREE.MeshBasicMaterial({ map: workGlowTex, transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }),
+        );
+        shadow.position.set(0, 0.05, 0);
+        shadow.renderOrder = 30;
+        root.add(shadow);
+
+        const alertHalo = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.65, 1.45),
+          new THREE.MeshBasicMaterial({ map: alertTex, transparent: true, opacity: 0.78, depthWrite: false, depthTest: false }),
+        );
+        alertHalo.position.set(0, 0.08, 0);
+        alertHalo.renderOrder = 35;
+        alertHalo.visible = slot.state === 'requires_action' || slot.state === 'error';
+        root.add(alertHalo);
+
+        const hitGeo = new THREE.PlaneGeometry(1.18, 1.32);
+        const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, depthTest: false });
+        const sprite = new THREE.Mesh(hitGeo, hitMat);
+        sprite.position.set(0, 0.08, 0);
+        sprite.userData.chefId = slot.id;
+        sprite.renderOrder = 40;
+        root.add(sprite);
+
+        const motes: THREE.Mesh[] = [];
+        for (let m = 0; m < 3; m++) {
+          const mote = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.24, 0.24),
+            new THREE.MeshBasicMaterial({ map: goldGlowTex, transparent: true, opacity: 0.85, depthWrite: false, depthTest: false }),
+          );
+          mote.renderOrder = 50;
+          root.add(mote);
+          motes.push(mote);
+        }
+
+        const actor: ChefSpriteActor = {
+          id: slot.id,
+          species: slot.species,
+          station: slot.station,
+          mobility: 'anchored',
+          state: slot.state,
+          livingMode: true,
+          root,
+          sprite,
+          shadow,
+          alertHalo,
+          motes,
+          baseX: pos.x,
+          baseY: pos.y,
+          homeX: pos.x,
+          homeY: pos.y,
+          homeNode: pos.node,
+          waypoints: [],
+          walkBlend: 0,
+          stuckTime: 0,
+          walkWait: 99,
+          baseScale: pos.scale,
+          facing: pos.facing,
+          phase: (slot.id.charCodeAt(0) + slot.spotIndex * 1.7) % 6.28,
+          spriteH: 0.62,
+        };
+        scene.add(root);
+        chefActors.set(slot.id, actor);
+        continue;
+      }
+
+      const relSprite = activeTheme.cast[slot.species] ?? Object.values(activeTheme.cast)[0]!;
 
       // Soft contact shadow directly under the visible shoes on ground layer (renderOrder=20)
       const shadow = new THREE.Mesh(
@@ -562,10 +642,12 @@ export function createDioramaScene(
         station: slot.station,
         mobility: resolveMobility(slot),
         state: slot.state,
+        livingMode: false,
         root,
         sprite,
         shadow,
         alertHalo,
+        motes: [],
         baseX: pos.x,
         baseY: pos.y,
         homeX: pos.x,
@@ -609,6 +691,7 @@ export function createDioramaScene(
   function syncDishes(dishes: readonly ServedDish[]): void {
     lastDishes = dishes;
     if (!activeTheme) return;
+    const isLiving = activeTheme.stage.mode === 'living';
     const slots = activeTheme.hubSlots;
     const seen = new Set<string>();
 
@@ -625,9 +708,50 @@ export function createDioramaScene(
         continue;
       }
 
-      const relImg = activeTheme.deliverables[dish.station] ?? Object.values(activeTheme.deliverables)[0]!;
       const root = new THREE.Group();
       root.position.set(dx, dy, 1.5);
+
+      if (isLiving) {
+        // Living Diorama mode: golden clickable shimmer beacon right on the illustrated central table items!
+        const glow = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.86, 0.54),
+          new THREE.MeshBasicMaterial({ map: goldGlowTex, transparent: true, opacity: 0.72, depthWrite: false, depthTest: false }),
+        );
+        glow.position.set(0, 0, 0);
+        root.add(glow);
+
+        const sprite = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.76, 0.62),
+          new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, depthTest: false }),
+        );
+        sprite.position.set(0, 0.08, 0);
+        sprite.userData.dishId = dish.id;
+        root.add(sprite);
+
+        const sparkle = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.32, 0.32),
+          new THREE.MeshBasicMaterial({ map: goldGlowTex, transparent: true, opacity: 0.95, depthWrite: false, depthTest: false }),
+        );
+        sparkle.position.set(0, 0.22, 0);
+        root.add(sparkle);
+
+        scene.add(root);
+        dishActors.set(dish.id, {
+          id: dish.id,
+          station: dish.station,
+          tableSlot: dish.tableSlot,
+          root,
+          sprite,
+          glow,
+          sparkle,
+          baseX: dx,
+          baseY: dy,
+          phase: dish.tableSlot * 0.85,
+        });
+        continue;
+      }
+
+      const relImg = activeTheme.deliverables[dish.station] ?? Object.values(activeTheme.deliverables)[0]!;
 
       const glow = new THREE.Mesh(
         new THREE.PlaneGeometry(0.92, 0.44),
@@ -895,6 +1019,67 @@ export function createDioramaScene(
     const actorList = [...chefActors.values()];
     const chefLabels: LabelProjection[] = [];
     for (const actor of actorList) {
+      if (actor.livingMode) {
+        // Living Diorama animation: warm workstation aura + rising sparkle motes + alert pulse (zero walking!)
+        actor.root.position.set(actor.baseX, actor.baseY, 1);
+        const t = elapsed + actor.phase;
+        const glowMat = actor.shadow.material as THREE.MeshBasicMaterial;
+        const alertMat = actor.alertHalo.material as THREE.MeshBasicMaterial;
+        const isActive = actor.state === 'working' || actor.state === 'delegating' || actor.state === 'thinking' || actor.state === 'done';
+
+        if (actor.state === 'thinking') {
+          glowMat.map = thinkGlowTex;
+          glowMat.opacity = 0.42 + Math.sin(t * 2.6) * 0.16;
+          actor.shadow.visible = true;
+        } else if (actor.state === 'working' || actor.state === 'delegating') {
+          glowMat.map = workGlowTex;
+          glowMat.opacity = 0.52 + Math.sin(t * 4.2) * 0.20;
+          actor.shadow.visible = true;
+        } else if (actor.state === 'done') {
+          glowMat.map = goldGlowTex;
+          glowMat.opacity = 0.62 + Math.sin(t * 5.0) * 0.22;
+          actor.shadow.visible = true;
+        } else {
+          actor.shadow.visible = false;
+        }
+        const auraScale = actor.baseScale * (0.94 + Math.sin(t * 3.0) * 0.08);
+        actor.shadow.scale.set(auraScale, auraScale, 1);
+
+        const isAlert = actor.state === 'requires_action' || actor.state === 'error';
+        actor.alertHalo.visible = isAlert;
+        if (isAlert) {
+          alertMat.map = actor.state === 'error' ? errorTex : alertTex;
+          const pulse = actor.baseScale * (1.0 + Math.sin(elapsed * 5.5) * 0.16);
+          actor.alertHalo.scale.set(pulse, pulse, 1);
+        }
+
+        // Gentle twinkling activity motes rising from the active specialist
+        for (let m = 0; m < actor.motes.length; m++) {
+          const mote = actor.motes[m]!;
+          mote.visible = isActive;
+          if (!isActive) continue;
+          const age = (elapsed * 0.48 + actor.phase * 0.2 + m / actor.motes.length) % 1;
+          const fade = Math.sin(age * Math.PI);
+          mote.position.set(
+            Math.sin(age * 4.8 + m * 2.1 + actor.phase) * 0.34,
+            0.12 + age * 0.82,
+            0.1,
+          );
+          const sc = (0.45 + fade * 0.65) * actor.baseScale;
+          mote.scale.set(sc, sc, 1);
+          (mote.material as THREE.MeshBasicMaterial).opacity = fade * 0.85;
+        }
+
+        proj.set(actor.baseX, actor.baseY + actor.spriteH * actor.baseScale + 0.05, 1).project(camera);
+        chefLabels.push({
+          id: actor.id,
+          x: (proj.x + 1) * 0.5 * width,
+          y: Math.max(72, (1 - proj.y) * 0.5 * height),
+          visible: proj.z < 1 && Math.abs(proj.x) <= 1.03 && Math.abs(proj.y) <= 1.03,
+        });
+        continue;
+      }
+
       actor.walkWait -= dt;
       if (actor.walkWait <= 0 && actor.waypoints.length === 0 && (walkNodes.length > 1 || safeAnchorDests.length > 1)) {
         if (actor.mobility === 'anchored' || actor.state === 'requires_action') {
@@ -1113,7 +1298,10 @@ export function createDioramaScene(
       for (const t of textureCache.values()) t.tex.dispose();
       shadowTex.dispose();
       goldGlowTex.dispose();
+      workGlowTex.dispose();
+      thinkGlowTex.dispose();
       alertTex.dispose();
+      errorTex.dispose();
       steamTex.dispose();
       bgGeo.dispose();
       bgMat.dispose();

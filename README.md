@@ -23,13 +23,13 @@ Open [http://127.0.0.1:4318](http://127.0.0.1:4318) (set `PORT=4320 bun run dev`
 - **Live**: real sessions from local transcripts and HTTP hooks ([Hook setup](docs/HOOKS.md))
 - **Demo**: simulated activity across all stations
 
-### Four built-in open-plan 2.5D theme packs
+### Five built-in Living Diorama theme packs
 
-**Sunlit Atrium Buffet** (default) · **Co-Working Loft** · **Skyport Terminal** · **Botanical Library**
+**Sunlit Atrium Buffet** (default) · **Co-Working Loft** · **Skyport Terminal** · **Creative Studio HQ** · **Botanical Library**
 
-![Cozy Harness 3 additional open-plan themes: Co-Working Loft, Skyport Terminal, Botanical Library](docs/themes-gallery.jpg)
+![Cozy Harness 4 additional Living Diorama themes: Co-Working Loft, Skyport Terminal, Creative Studio HQ, Botanical Library](docs/themes-gallery.jpg)
 
-Switch themes live from the top bar to swap the entire diorama stage, foreground occlusion layers, open-floor walkways, animal staff outfits, station roles, and central hub deliverables — without editing code.
+Switch themes live from the top bar to swap the entire **Living Diorama** — handcrafted open-plan artwork with seated animal specialists, live workstation glow & sparkle animations, rising steam wisps, and central hub deliverables — without editing code. Supports up to **12 concurrent agent workstations** per theme.
 
 ### Orders → Active Work → Central Hub Deliverables
 
@@ -43,7 +43,7 @@ Choose **Accept** to acknowledge the result, **Follow-up** to queue a follow-up 
 
 Use [themes/buffet/theme.json](themes/buffet/theme.json) as a template for `themes/<id>/theme.json`:
 
-- Set `schemaVersion` to `1` and match `id` to the folder name.
+- Set `schemaVersion` to `1`, `stage.mode` to `"living"` (recommended: handcrafted artwork with seated cast + live workstation FX) or `"sprites"`, and match `id` to the folder name.
 - Provide `stage/bg.webp`, cast sprites (`cast/*.webp`), and deliverable sprites (`deliverables/*.webp`).
 - Optional **Y-depth foreground occlusion**: export full-canvas transparent WebPs in `stage/fg/*.webp` and register them in `occluders[]` with `depthY`, plus `hubDepthY` for the central table.
 - **Open-plan layout guideline:** Design themes as a single open hall framed by outer walls with a central hub table — avoid interior room partitions so characters stay clearly readable and walk naturally around the floor.
@@ -82,11 +82,11 @@ bun run dev
 - **Live**: 로컬 세션 로그 및 HTTP 훅에서 받은 실제 세션만 표시 ([훅 설정 가이드](docs/HOOKS.md))
 - **Demo**: 시뮬레이션 활동만 표시
 
-### 기본 제공 오픈형 2.5D 테마 팩 4종
+### 기본 제공 리빙 디오라마 테마 팩 5종
 
-**선릿 아트리움 뷔페**(기본값) · **오픈 공용 오피스** · **스카이포트 공항** · **보태니컬 도서관**
+**선릿 아트리움 뷔페**(기본값) · **오픈 공용 오피스** · **스카이포트 공항** · **크리에이티브 회사** · **보태니컬 도서관**
 
-코드 수정 없이 상단 테마 바에서 즉시 전환할 수 있으며, 무대·전경 가림 레이어·바닥 통로·동물 스태프 복장·스테이션 역할·중앙 허브 결과물이 통째로 바뀝니다.
+코드 수정 없이 상단 테마 바에서 즉시 전환할 수 있으며, 원화 속 고정 역할 스태프가 각자 자리에서 일하는 **리빙 디오라마**(실시간 작업등 글로우·반짝임 파티클·김·중앙 완료 결과물)가 통째로 바뀝니다. 테마당 최대 **12개 에이전트 워크스테이션 슬롯**을 지원합니다.
 
 ### 주문 → 진행 중 → 중앙 허브 완료 결과물
 

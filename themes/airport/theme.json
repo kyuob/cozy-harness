@@ -17,10 +17,11 @@
     "aspect": 1.7777778,
     "steamSpots": [
       {
-        "x": 0.835,
-        "y": 0.485
+        "x": 0.865,
+        "y": 0.465
       }
-    ]
+    ],
+    "mode": "living"
   },
   "zones": {
     "korean": {
@@ -37,28 +38,19 @@
       },
       "anchors": [
         {
-          "x": 0.215,
-          "y": 0.685,
-          "scale": 0.88,
-          "facing": "left",
-          "lightTint": "#fffdf8",
-          "node": "w"
+          "x": 0.13,
+          "y": 0.53,
+          "scale": 0.98
+        },
+        {
+          "x": 0.2,
+          "y": 0.48,
+          "scale": 0.95
         },
         {
           "x": 0.275,
-          "y": 0.635,
-          "scale": 0.84,
-          "facing": "left",
-          "lightTint": "#fffdf8",
-          "node": "wl"
-        },
-        {
-          "x": 0.175,
-          "y": 0.745,
-          "scale": 0.9,
-          "facing": "right",
-          "lightTint": "#fffdf8",
-          "node": "w"
+          "y": 0.445,
+          "scale": 0.9
         }
       ]
     },
@@ -76,28 +68,19 @@
       },
       "anchors": [
         {
-          "x": 0.395,
-          "y": 0.535,
-          "scale": 0.8,
-          "facing": "left",
-          "lightTint": "#f7fbff",
-          "node": "nw"
+          "x": 0.38,
+          "y": 0.465,
+          "scale": 0.96
         },
         {
-          "x": 0.455,
+          "x": 0.435,
+          "y": 0.415,
+          "scale": 0.88
+        },
+        {
+          "x": 0.32,
           "y": 0.495,
-          "scale": 0.78,
-          "facing": "right",
-          "lightTint": "#f7fbff",
-          "node": "n"
-        },
-        {
-          "x": 0.335,
-          "y": 0.565,
-          "scale": 0.82,
-          "facing": "right",
-          "lightTint": "#f7fbff",
-          "node": "nw"
+          "scale": 0.92
         }
       ]
     },
@@ -115,20 +98,14 @@
       },
       "anchors": [
         {
-          "x": 0.615,
-          "y": 0.545,
-          "scale": 0.82,
-          "facing": "right",
-          "lightTint": "#fffdf8",
-          "node": "ne"
+          "x": 0.65,
+          "y": 0.455,
+          "scale": 0.96
         },
         {
-          "x": 0.685,
-          "y": 0.555,
-          "scale": 0.84,
-          "facing": "left",
-          "lightTint": "#fffdf8",
-          "node": "e"
+          "x": 0.745,
+          "y": 0.425,
+          "scale": 0.92
         }
       ]
     },
@@ -146,20 +123,14 @@
       },
       "anchors": [
         {
-          "x": 0.695,
-          "y": 0.635,
-          "scale": 0.86,
-          "facing": "right",
-          "lightTint": "#fffaf0",
-          "node": "se"
+          "x": 0.825,
+          "y": 0.475,
+          "scale": 0.96
         },
         {
-          "x": 0.725,
-          "y": 0.615,
-          "scale": 0.84,
-          "facing": "left",
-          "lightTint": "#fffaf0",
-          "node": "e"
+          "x": 0.82,
+          "y": 0.745,
+          "scale": 0.98
         }
       ]
     },
@@ -177,12 +148,9 @@
       },
       "anchors": [
         {
-          "x": 0.505,
-          "y": 0.355,
-          "scale": 0.74,
-          "facing": "left",
-          "lightTint": "#f4fbff",
-          "node": "n"
+          "x": 0.495,
+          "y": 0.265,
+          "scale": 0.92
         }
       ]
     },
@@ -200,12 +168,9 @@
       },
       "anchors": [
         {
-          "x": 0.385,
-          "y": 0.825,
-          "scale": 0.9,
-          "facing": "right",
-          "lightTint": "#fffdf8",
-          "node": "sw"
+          "x": 0.325,
+          "y": 0.77,
+          "scale": 1.02
         }
       ]
     },
@@ -223,82 +188,73 @@
       },
       "anchors": [
         {
-          "x": 0.295,
-          "y": 0.755,
-          "scale": 0.88,
-          "facing": "right",
-          "lightTint": "#fffdf8",
-          "node": "sw"
+          "x": 0.38,
+          "y": 0.465,
+          "scale": 0.95
         },
         {
-          "x": 0.645,
-          "y": 0.725,
-          "scale": 0.88,
-          "facing": "left",
-          "lightTint": "#fffdf8",
-          "node": "s"
+          "x": 0.485,
+          "y": 0.6,
+          "scale": 0.96
         },
         {
-          "x": 0.595,
-          "y": 0.785,
-          "scale": 0.9,
-          "facing": "left",
-          "lightTint": "#fffdf8",
-          "node": "s"
+          "x": 0.56,
+          "y": 0.565,
+          "scale": 0.94
         }
       ]
     }
   },
   "hubSlots": [
     {
-      "x": 0.385,
-      "y": 0.645,
-      "scale": 0.94
-    },
-    {
-      "x": 0.435,
-      "y": 0.615,
-      "scale": 0.92
-    },
-    {
-      "x": 0.485,
-      "y": 0.585,
-      "scale": 0.9
-    },
-    {
-      "x": 0.545,
-      "y": 0.57,
-      "scale": 0.9
-    },
-    {
-      "x": 0.585,
-      "y": 0.595,
-      "scale": 0.92
-    },
-    {
-      "x": 0.545,
-      "y": 0.635,
-      "scale": 0.94
-    },
-    {
-      "x": 0.49,
-      "y": 0.665,
-      "scale": 0.96
-    },
-    {
-      "x": 0.435,
-      "y": 0.68,
-      "scale": 0.96
-    },
-    {
       "x": 0.375,
       "y": 0.615,
+      "scale": 0.98
+    },
+    {
+      "x": 0.44,
+      "y": 0.59,
+      "scale": 0.96
+    },
+    {
+      "x": 0.5,
+      "y": 0.565,
+      "scale": 0.94
+    },
+    {
+      "x": 0.56,
+      "y": 0.55,
+      "scale": 0.94
+    },
+    {
+      "x": 0.415,
+      "y": 0.625,
+      "scale": 0.98
+    },
+    {
+      "x": 0.48,
+      "y": 0.605,
+      "scale": 0.96
+    },
+    {
+      "x": 0.54,
+      "y": 0.585,
+      "scale": 0.96
+    },
+    {
+      "x": 0.465,
+      "y": 0.555,
       "scale": 0.92
     },
     {
-      "x": 0.515,
-      "y": 0.615,
+      "x": 0.525,
+      "y": 0.545,
       "scale": 0.92
+    },
+    {
+      "x": 0.395,
+      "y": 0.585,
+      "scale": 0.94
     }
   ],
   "cast": {
@@ -318,201 +274,5 @@
     "chinese": "deliverables/bag_sky.webp",
     "japanese": "deliverables/bag_peach.webp",
     "pass": "deliverables/bag_amber.webp"
-  },
-  "hubDepthY": 0.635,
-  "occluders": [
-    {
-      "id": "wall_tower_railing",
-      "src": "stage/fg/wall_tower_railing.webp",
-      "depthY": 0.395
-    },
-    {
-      "id": "front_checkin",
-      "src": "stage/fg/front_checkin.webp",
-      "depthY": 0.635
-    },
-    {
-      "id": "hub_carousel",
-      "src": "stage/fg/hub_carousel.webp",
-      "depthY": 0.635
-    },
-    {
-      "id": "front_cafe_tables",
-      "src": "stage/fg/front_cafe_tables.webp",
-      "depthY": 0.645
-    },
-    {
-      "id": "front_briefing",
-      "src": "stage/fg/front_briefing.webp",
-      "depthY": 0.815
-    },
-    {
-      "id": "front_vip",
-      "src": "stage/fg/front_vip.webp",
-      "depthY": 0.77
-    }
-  ],
-  "walkGraph": {
-    "nodes": {
-      "nw": [
-        0.355,
-        0.525
-      ],
-      "n": [
-        0.475,
-        0.485
-      ],
-      "ne": [
-        0.635,
-        0.535
-      ],
-      "e": [
-        0.715,
-        0.585
-      ],
-      "se": [
-        0.655,
-        0.665
-      ],
-      "s": [
-        0.595,
-        0.755
-      ],
-      "sw": [
-        0.355,
-        0.765
-      ],
-      "w": [
-        0.245,
-        0.685
-      ],
-      "wl": [
-        0.285,
-        0.595
-      ]
-    },
-    "edges": [
-      [
-        "nw",
-        "n"
-      ],
-      [
-        "n",
-        "ne"
-      ],
-      [
-        "ne",
-        "e"
-      ],
-      [
-        "e",
-        "se"
-      ],
-      [
-        "se",
-        "s"
-      ],
-      [
-        "s",
-        "sw"
-      ],
-      [
-        "sw",
-        "w"
-      ],
-      [
-        "w",
-        "wl"
-      ],
-      [
-        "wl",
-        "nw"
-      ]
-    ]
-  },
-  "colliders": [
-    {
-      "id": "hub_carousel",
-      "poly": [
-        [
-          0.33,
-          0.625
-        ],
-        [
-          0.44,
-          0.555
-        ],
-        [
-          0.585,
-          0.535
-        ],
-        [
-          0.63,
-          0.595
-        ],
-        [
-          0.58,
-          0.665
-        ],
-        [
-          0.385,
-          0.728
-        ],
-        [
-          0.33,
-          0.68
-        ]
-      ]
-    },
-    {
-      "id": "front_briefing",
-      "poly": [
-        [
-          0.428,
-          0.775
-        ],
-        [
-          0.558,
-          0.77
-        ],
-        [
-          0.555,
-          0.862
-        ],
-        [
-          0.428,
-          0.85
-        ]
-      ]
-    },
-    {
-      "id": "front_vip",
-      "poly": [
-        [
-          0.692,
-          0.72
-        ],
-        [
-          0.795,
-          0.645
-        ],
-        [
-          0.92,
-          0.665
-        ],
-        [
-          0.915,
-          0.765
-        ],
-        [
-          0.845,
-          0.855
-        ],
-        [
-          0.692,
-          0.81
-        ]
-      ]
-    }
-  ]
+  }
 }
