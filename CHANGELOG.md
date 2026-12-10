@@ -2,6 +2,14 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
+## [0.5.0-beta.3] — 2026-12-10
+
+- Completion cards can display task-scoped verification results in Korean and English. Senders can update a retained card after a restart.
+- `doctor` reports missing hook events by provider. `doctor --probe` checks sender-to-dashboard delivery without creating a session. Setup repairs partial installations and preserves unreadable configurations.
+- Setup can save a custom port for the dashboard, hooks, diagnostics and macOS menu bar. Starting a second server leaves the existing listener running.
+- The transcript watcher drains large writes so completion events at the end of a log reach the dashboard.
+- Failed order submissions preserve the input. Failed character-position saves show a retry message.
+
 ## [0.5.0-beta.2] — 2026-12-10
 
 ### Added

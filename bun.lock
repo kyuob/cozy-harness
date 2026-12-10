@@ -3,13 +3,11 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "bistro-harness",
-      "dependencies": {
-        "three": "^0.175.0",
-      },
+      "name": "cozy-harness",
       "devDependencies": {
         "@types/bun": "1.2.15",
         "@types/three": "^0.175.0",
+        "three": "^0.175.0",
         "typescript": "^5.8.2",
       },
     },
