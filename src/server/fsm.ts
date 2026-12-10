@@ -596,9 +596,9 @@ export class KitchenHarnessState {
     return false;
   }
 
-  snapshot(now = Date.now()): KitchenSnapshot {
+  snapshot(now = Date.now(), mode = this.mode): KitchenSnapshot {
     const filterByMode = <T extends { synthetic?: boolean }>(items: T[]): T[] =>
-      this.mode === 'demo' ? items.filter((s) => s.synthetic) : items.filter((s) => !s.synthetic);
+      mode === 'demo' ? items.filter((s) => s.synthetic) : items.filter((s) => !s.synthetic);
 
     const visible = filterByMode([...this.slots.values()]);
     const visibleOrders = filterByMode([...this.orders.values()]).sort((a, b) => b.createdAt - a.createdAt);
@@ -619,7 +619,7 @@ export class KitchenHarnessState {
     }
 
     return {
-      mode: this.mode,
+      mode,
       now,
       chefs: visible,
       orders: visibleOrders,

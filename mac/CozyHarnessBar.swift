@@ -24,6 +24,7 @@ enum Pref {
     static var theme: String? { get { d.string(forKey: "theme") } set { d.set(newValue, forKey: "theme") } }
     static var labels: Bool { get { d.bool(forKey: "labels") } set { d.set(newValue, forKey: "labels") } }
     static var board: Bool { get { d.bool(forKey: "board") } set { d.set(newValue, forKey: "board") } }
+    static var workspace: Bool { get { d.bool(forKey: "workspace") } set { d.set(newValue, forKey: "workspace") } }
     // Sound defaults to on.
     static var sound: Bool { get { d.object(forKey: "sound") as? Bool ?? true } set { d.set(newValue, forKey: "sound") } }
     // Menu bar title: "full" = ❓ waiting 🍳 working ✅ done (default), "working" = 🍳 working only (❓ added while something waits).
@@ -33,7 +34,7 @@ enum Pref {
 let smallSize = NSSize(width: 560, height: 315)
 let boardSize = NSSize(width: 860, height: 440)
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
     private var webView: WKWebView!
@@ -56,8 +57,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let vc = NSViewController()
         vc.view = webView
         popover.contentViewController = vc
-        popover.contentSize = Pref.board ? boardSize : smallSize
+        popover.contentSize = (Pref.board || Pref.workspace) ? boardSize : smallSize
         popover.behavior = .transient
+        popover.delegate = self
 
         signal(SIGTERM, SIG_IGN)
         let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
@@ -72,6 +74,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         server?.terminate()
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        webView.evaluateJavaScript("window.cozyHarness?.setWorkspace(false)", completionHandler: nil)
     }
 
     @objc private func onClick(_ sender: NSStatusBarButton) {
@@ -103,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(styleItem)
             addToggle(menu, "이름표 Nameplates", Pref.labels, #selector(toggleLabels), "l")
             addToggle(menu, "주문표 Task Board", Pref.board, #selector(toggleBoard), "b")
+            addToggle(menu, "워크스페이스 Workspace", Pref.workspace, #selector(toggleWorkspace), "w")
             addToggle(menu, "소리 Sound", Pref.sound, #selector(toggleSound), "s")
             menu.addItem(.separator())
             menu.addItem(withTitle: "Open in Browser", action: #selector(openBrowser), keyEquivalent: "o").target = self
@@ -120,7 +127,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let t = Pref.theme { q.append(URLQueryItem(name: "theme", value: t)) }
             if Pref.labels { q.append(URLQueryItem(name: "labels", value: "1")) }
             if Pref.board { q.append(URLQueryItem(name: "board", value: "1")) }
-            popover.contentSize = Pref.board ? boardSize : smallSize
+            if Pref.workspace { q.append(URLQueryItem(name: "workspace", value: "1")) }
+            popover.contentSize = (Pref.board || Pref.workspace) ? boardSize : smallSize
             webView.load(URLRequest(url: baseURL.appendingPathComponent("/").appending(queryItems: q)))
             popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
@@ -148,8 +156,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func toggleLabels() { Pref.labels.toggle(); js("setLabels(\(Pref.labels))") }
     @objc private func toggleBoard() {
         Pref.board.toggle()
-        popover.contentSize = Pref.board ? boardSize : smallSize
+        popover.contentSize = (Pref.board || Pref.workspace) ? boardSize : smallSize
         js("setBoard(\(Pref.board))")
+    }
+    @objc private func toggleWorkspace() {
+        Pref.workspace.toggle()
+        popover.contentSize = (Pref.board || Pref.workspace) ? boardSize : smallSize
+        js("setWorkspace(\(Pref.workspace))")
     }
     @objc private func toggleSound() { Pref.sound.toggle() }
     @objc private func pickTitleStyle(_ sender: NSMenuItem) {

@@ -15,6 +15,7 @@ import { DemoKitchenSimulator, LocalSessionWatcher } from './sources.ts';
 import { themeRevision } from './theme-revision.ts';
 import { dashboardPort } from './port.ts';
 import { ROOT_DIR } from './paths.ts';
+import { workspaceResponse } from './workspace.ts';
 
 const PORT = dashboardPort();
 const HOST = process.env.HOST ?? '127.0.0.1';
@@ -141,6 +142,10 @@ const listen = () => Bun.serve({
 
     if (url.pathname === '/api/snapshot' && req.method === 'GET') {
       return Response.json(state.snapshot());
+    }
+
+    if ((url.pathname === '/api/workspaces' || url.pathname === '/api/workspace') && req.method === 'GET') {
+      return workspaceResponse(url, state.snapshot(Date.now(), 'live').chefs);
     }
 
     if (url.pathname === '/api/themes' && req.method === 'GET') {

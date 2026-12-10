@@ -2,6 +2,11 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
+## [0.5.0-beta.4] — 2026-12-11
+
+- **Workspace panel** (🗂️ button, `W`, menu bar → Workspace): agents, skills, rule file sizes, TODOs, hooks and optional `.ai-state` progress for the projects your live sessions are working in. Also in the compact popover.
+- A session's workspace is the nearest folder with `AGENTS.md`, `CLAUDE.md`, `.claude/` or `.ai-state/`, else its Git root, else the folder itself (never your home folder). Non-Git projects work too.
+
 ## [0.5.0-beta.3] — 2026-12-10
 
 - Completion cards can display task-scoped verification results in Korean and English. Senders can update a retained card after a restart.

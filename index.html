@@ -39,10 +39,26 @@
         <button id="btn-toggle-labels" class="glass-btn" type="button">🏷️ 이름표</button>
         <button id="btn-alerts" class="glass-btn" type="button">🔔 소리</button>
         <button id="btn-toggle-drawer" class="glass-btn" type="button">📋 주문표</button>
+        <button id="btn-toggle-workspace" class="glass-btn" type="button" data-workspace-toggle aria-controls="workspace-panel" aria-expanded="false" aria-label="워크스페이스">🗂️ 워크스페이스</button>
         <button id="btn-lang" class="glass-btn" type="button">KO</button>
         <button id="btn-help" class="glass-btn" type="button" title="단축키 (?)">?</button>
       </div>
     </header>
+
+    <button class="glass-btn workspace-compact-toggle" type="button" data-workspace-toggle aria-controls="workspace-panel" aria-expanded="false" aria-label="워크스페이스">🗂️</button>
+    <aside id="workspace-panel" class="workspace-panel" aria-labelledby="workspace-title" hidden>
+      <div class="workspace-panel-head">
+        <h2 id="workspace-title">워크스페이스</h2>
+        <label id="workspace-select-label" hidden>
+          <select id="workspace-select" aria-label="폴더 선택" disabled></select>
+        </label>
+        <button type="button" id="workspace-close" aria-label="워크스페이스 닫기">×</button>
+      </div>
+      <div class="workspace-scroll">
+        <p id="workspace-status" role="status">워크스페이스 읽는 중…</p>
+        <div id="workspace-content"></div>
+      </div>
+    </aside>
 
     <aside id="kitchen-drawer" class="drawer hidden">
       <div class="board-tabs" role="tablist">

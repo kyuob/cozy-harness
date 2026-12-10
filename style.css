@@ -516,3 +516,79 @@ body.compact .drawer {
   bottom: 8px;
   width: min(300px, calc(100vw - 16px));
 }
+
+.workspace-compact-toggle { display: none; }
+.workspace-panel[hidden] { display: none; }
+.workspace-panel {
+  --workspace-line: #293548;
+  --workspace-muted: #a5b5cb;
+  --workspace-accent: #85b7ff;
+  position: absolute;
+  inset: 64px auto 66px 14px;
+  z-index: 13;
+  display: flex;
+  flex-direction: column;
+  width: min(438px, calc(100% - 28px));
+  min-height: 0;
+  border: 1px solid var(--workspace-line);
+  border-radius: 14px;
+  background: #0b0f17;
+  color: #e5edf9;
+  box-shadow: 0 10px 28px #0007;
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Consolas, "Apple SD Gothic Neo", monospace;
+}
+.workspace-panel-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--workspace-line);
+}
+.workspace-panel-head h2 {
+  margin: 0 auto 0 0;
+  font-size: 13px;
+  color: var(--workspace-accent);
+  white-space: nowrap;
+}
+.workspace-panel-head label { min-width: 0; }
+.workspace-panel select, #workspace-close {
+  font: inherit;
+  color: inherit;
+  background: #141c2a;
+  border: 1px solid var(--workspace-line);
+  border-radius: 6px;
+}
+.workspace-panel select {
+  width: min(172px, 34vw);
+  padding: 5px 7px;
+  color-scheme: dark;
+  text-overflow: ellipsis;
+}
+#workspace-close { width: 29px; height: 29px; padding: 0; cursor: pointer; font-size: 18px; }
+.workspace-panel :is(select, button):focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: 2px; }
+.workspace-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 12px; }
+#workspace-status { margin: 0 0 10px; color: var(--workspace-muted); }
+#workspace-content { display: grid; gap: 10px; }
+#workspace-content section {
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 7px;
+  background: #101622;
+}
+#workspace-content h3 { margin: 0 0 6px; font-size: 12px; color: var(--workspace-accent); }
+.workspace-metric { display: flex; justify-content: space-between; gap: 12px; padding-block: 2px; overflow-wrap: anywhere; }
+.workspace-metric strong { color: #c9d8ed; text-align: right; font-weight: 650; }
+.workspace-agent { padding-block: 3px; }
+.workspace-agent p { margin: 1px 0 2px; overflow-wrap: anywhere; color: var(--workspace-muted); font-size: 12px; }
+.workspace-progress { margin: 0 0 6px; }
+.workspace-progress:last-child { margin-bottom: 0; }
+.workspace-progress progress { display: block; width: 100%; height: 6px; accent-color: #9c83ef; }
+
+body.compact .workspace-compact-toggle { display: block; position: absolute; top: 8px; left: 8px; z-index: 11; }
+body.compact .workspace-panel { inset: 8px auto 8px 8px; width: min(430px, calc(100% - 16px)); }
+@media (max-width: 580px) {
+  .workspace-panel { top: 106px; }
+}

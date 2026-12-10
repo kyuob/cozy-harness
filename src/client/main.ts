@@ -11,6 +11,7 @@ import {
 import { createDioramaScene, type LabelProjection } from './diorama-scene.ts';
 import { currentCustomPosition } from '../shared/positions.ts';
 import { alertActions, nextAlertMode, parseAlertMode, type AlertMode } from '../shared/alerts.ts';
+import { createWorkspacePanel } from './workspace-panel.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -24,6 +25,7 @@ let drawerOpen = false;
 const urlParams = new URLSearchParams(location.search);
 // ?compact=1 is the macOS menu bar popover: the native app plays the alert sound, so the page stays quiet.
 const isCompact = urlParams.get('compact') === '1';
+const workspacePanel = createWorkspacePanel();
 let themeMenuOpen = false;
 let helpOpen = false;
 let showLabels = false;
@@ -745,6 +747,7 @@ function renderShortcutsModal(): void {
     ['T', '다음 테마로 전환', 'Cycle theme'],
     ['L', '이름표 켜기 / 끄기', 'Toggle nameplates'],
     ['B', '주문표 열기 / 닫기', 'Toggle task board'],
+    ['W', '워크스페이스 열기 / 닫기', 'Toggle workspace'],
     ['1 / 2', 'Live (실제 에이전트) / Demo (구경용 가짜 직원)', 'Live (real agents) / Demo (simulated staff)'],
     ['0', '전체 디오라마 시점', 'Reset overview camera'],
     ['?', '단축키 도움말', 'Toggle shortcuts help'],
@@ -785,6 +788,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (helpOpen) setHelpOpen(false);
     else if (themeMenuOpen) setThemeMenuOpen(false);
+    else if (workspacePanel.isOpen()) workspacePanel.setOpen(false, true);
     else if (selectedChefId || selectedDishId) {
       selectedChefId = null;
       selectedDishId = null;
@@ -811,6 +815,8 @@ document.addEventListener('keydown', (e) => {
     setLabels(!showLabels);
   } else if (k === 'b') {
     setDrawer(!drawerOpen);
+  } else if (k === 'w' && !helpOpen && !e.repeat) {
+    workspacePanel.setOpen(!workspacePanel.isOpen(), true);
   } else if (k === '1') {
     void switchMode('live');
   } else if (k === '2') {
@@ -852,9 +858,11 @@ $('btn-close-inspector').onclick = () => {
 $('btn-lang').onclick = () => {
   lang = lang === 'ko' ? 'en' : 'ko';
   document.documentElement.lang = lang;
+  workspacePanel.setLanguage(lang);
   $('btn-lang').textContent = lang.toUpperCase();
   $('btn-toggle-labels').textContent = lang === 'ko' ? '🏷️ 이름표' : '🏷️ Labels';
   $('btn-toggle-drawer').textContent = lang === 'ko' ? '📋 주문표' : '📋 Tasks';
+  $('btn-toggle-workspace').textContent = lang === 'ko' ? '🗂️ 워크스페이스' : '🗂️ Workspace';
   renderAlertButton();
   $('served-hint').textContent = getServedHintText();
   $('btn-ack-all').textContent = lang === 'ko' ? '✨ 모두 확인' : '✨ Ack All';
@@ -871,13 +879,15 @@ setBoardTab('served');
 
 // ?compact=1 (used by the macOS menu bar popover): diorama only, no header or station bar.
 if (isCompact) document.body.classList.add('compact');
+if (urlParams.get('workspace') === '1') workspacePanel.setOpen(true);
 
 // Controls for the macOS menu bar app (it calls these with evaluateJavaScript, and also passes
-// ?theme=<id>&labels=1&board=1 when it first loads the page).
+// ?theme=<id>&labels=1&board=1&workspace=1 when it first loads the page).
 (window as unknown as { cozyHarness: unknown }).cozyHarness = {
   setTheme: (id: string) => selectTheme(id),
   setLabels: (on: boolean) => setLabels(Boolean(on)),
   setBoard: (on: boolean) => setDrawer(Boolean(on)),
+  setWorkspace: (on: boolean) => workspacePanel.setOpen(Boolean(on)),
 };
 
 async function bootstrap(): Promise<void> {

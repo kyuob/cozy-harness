@@ -33,7 +33,9 @@ Open [http://127.0.0.1:4318](http://127.0.0.1:4318) by default. For a different 
 
 - **Completion evidence:** Send task-scoped test/build results and inspect them on a completion card. `cozy-harness doctor --probe` checks sender delivery. [Examples](docs/HOOKS.md#task-verification-on-a-completion-card)
 - **One-command hook setup & diagnostics:** run `bun run setup` (supports `--dry-run`, `--claude`, `--codex`, `--antigravity`) and `bun run doctor` to verify transcript sources, hooks, and server health.
-- **Keyboard shortcuts:** `T` cycle theme · `L` toggle nameplates · `B` toggle task board · `1`/`2` Live/Demo · `0` overview camera · `?` shortcuts help · `Esc` close.
+- **Keyboard shortcuts:** `T` cycle theme · `L` toggle nameplates · `B` toggle task board · `W` toggle workspace · `1`/`2` Live/Demo · `0` overview camera · `?` shortcuts help · `Esc` close.
+
+- **Workspace panel:** Open 🗂️ or press `W` to inspect the projects your live sessions work in (agents, skills, rule files, TODOs, hooks; non-Git folders too). The macOS menu has a Workspace toggle, and `?workspace=1` opens the panel on load.
 
 - **Live** (default): only your real agent sessions, from local transcripts and HTTP hooks ([Hook setup](docs/HOOKS.md)). A quiet room means no agent is working.
 - **Demo**: simulated staff only — for a first look, screenshots or testing a theme.
@@ -142,7 +144,8 @@ bun run dev
 - **다른 포트로 실행:** `PORT=4320 cozy-harness setup`(소스 설치는 `PORT=4320 bun run setup`)을 한 번 실행하면 서버·훅·doctor가 해당 포트를 사용합니다. 서버 실행 후 `http://127.0.0.1:4320`을 여세요.
 - **완료 카드 검증:** 작업별 테스트·빌드 결과를 카드에서 확인합니다. `cozy-harness doctor --probe`로 훅 송신기에서 대시보드까지의 전달도 확인할 수 있습니다. [사용 예시](docs/HOOKS.md#task-verification-on-a-completion-card)
 - **훅 자동 연결 & 진단:** `bun run setup`(`--dry-run` 지원)으로 Claude/Codex/Antigravity 훅을 안전하게 자동 병합하고, `bun run doctor`로 연결 상태를 점검할 수 있습니다.
-- **키보드 단축키:** `T` 테마 전환 · `L` 이름표 · `B` 주문표 · `1`/`2` Live/Demo 전환 · `0` 전체 시점 · `?` 단축키 도움말 · `Esc` 닫기.
+- **키보드 단축키:** `T` 테마 전환 · `L` 이름표 · `B` 주문표 · `W` 워크스페이스 · `1`/`2` Live/Demo 전환 · `0` 전체 시점 · `?` 단축키 도움말 · `Esc` 닫기.
+- **워크스페이스 패널:** 🗂️ 또는 `W`로 실제 세션이 작업 중인 프로젝트의 에이전트·스킬·규칙 파일·할 일·훅을 봅니다(git이 아닌 폴더도 됩니다). 맥 상단바 메뉴에서도 켜거나 `?workspace=1`로 바로 열 수 있습니다.
 
 - **Live**(기본값): 로컬 세션 로그와 HTTP 훅에서 받은 실제 에이전트만 표시 ([훅 설정 가이드](docs/HOOKS.md)). 무대가 조용하면 일하는 에이전트가 없다는 뜻입니다.
 - **Demo**: 가짜 직원만 표시 — 처음 구경하거나 스크린샷·테마 확인용
