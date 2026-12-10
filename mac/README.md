@@ -4,9 +4,10 @@
 
 A small native AppKit app (one Swift file, no Xcode project) that sits in the macOS menu bar.
 
-- **Menu bar:** `🍳 3` (real agents working; demo staff are never counted) or `🍳 3 · ❓1` when a live agent is waiting for approval. A soft "Glass" sound plays when the waiting count goes up.
+- **Menu bar:** always `❓1  🍳3  ✅7` = waiting for approval · working · done (finished, not yet acknowledged). Only real agents are counted, never demo staff. A soft "Glass" sound plays when the waiting count goes up (turn it off with right-click → Sound).
 - **Click:** the diorama in a 560×315 popover (`/?compact=1` — header and station bar hidden).
-- **Right-click:** Open in Browser, Quit.
+- **Short title:** right-click → Menu Bar Display → "Working only" shows just `🍳3` (plus `❓1` while something waits for approval).
+- **Right-click:** Menu Bar Display, Theme (submenu), Nameplates, Task Board (the popover widens to show it), Sound, Open in Browser, Quit. Choices are remembered.
 - **Server:** if nothing answers on `127.0.0.1:4318`, the app starts the bundled `cozy-harness` executable from its Resources folder and stops it on quit. The server also exits by itself if the app disappears (it watches `COZY_HARNESS_PARENT_PID`).
 
 ## Build

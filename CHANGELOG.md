@@ -2,6 +2,17 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
+## [0.5.0-beta.2] — 2026-12-10
+
+### Added
+- **Menu bar shows all three counts at a glance:** `❓ waiting  🍳 working  ✅ done` (real agents only; done = finished tasks not yet acknowledged on the board).
+- **Menu bar right-click controls:** Theme submenu, Nameplates, Task Board (the popover widens to show it), and Sound on/off. Choices are remembered and apply to an open popover right away.
+- **Menu Bar Display** (right-click): "Full" `❓ 🍳 ✅` (default) or "Working only" `🍳 3`, which still adds `❓` while an approval is waiting.
+- The page accepts `?theme=<id>&labels=1&board=1` and exposes `window.cozyHarness.setTheme / setLabels / setBoard`.
+
+### Changed
+- In the popover (`?compact=1`) the page no longer plays its own chime; the app's sound setting decides, so you never hear it twice.
+
 ## [0.5.0-beta.1] — 2026-12-10
 
 ### Changed

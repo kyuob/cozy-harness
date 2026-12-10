@@ -21,6 +21,9 @@ let snapshot: KitchenSnapshot | null = null;
 let selectedChefId: string | null = null;
 let selectedDishId: string | null = null;
 let drawerOpen = false;
+const urlParams = new URLSearchParams(location.search);
+// ?compact=1 is the macOS menu bar popover: the native app plays the alert sound, so the page stays quiet.
+const isCompact = urlParams.get('compact') === '1';
 let themeMenuOpen = false;
 let helpOpen = false;
 let showLabels = false;
@@ -634,7 +637,7 @@ function applySnapshot(next: KitchenSnapshot): void {
   const liveWaitingCount = next.chefs.filter((c) => !c.synthetic && c.state === 'requires_action').length;
   const baseTitle = 'COZY HARNESS';
   document.title = liveWaitingCount > 0 ? `(❓ ${liveWaitingCount}) ${baseTitle}` : baseTitle;
-  const actions = alertActions(alertMode, prevWaitingCount, liveWaitingCount, document.hidden, notificationPermission());
+  const actions = alertActions(isCompact ? 'off' : alertMode, prevWaitingCount, liveWaitingCount, document.hidden, notificationPermission());
   if (actions.chime) playAlertChime();
   if (actions.notify) showApprovalNotification(liveWaitingCount);
   prevWaitingCount = liveWaitingCount;
@@ -783,12 +786,9 @@ document.addEventListener('keydown', (e) => {
     const next = themes[(idx + 1) % themes.length];
     if (next) selectTheme(next.id);
   } else if (k === 'l') {
-    showLabels = !showLabels;
-    $('btn-toggle-labels').classList.toggle('active', showLabels);
+    setLabels(!showLabels);
   } else if (k === 'b') {
-    drawerOpen = !drawerOpen;
-    $('kitchen-drawer').classList.toggle('hidden', !drawerOpen);
-    $('btn-toggle-drawer').classList.toggle('active', drawerOpen);
+    setDrawer(!drawerOpen);
   } else if (k === '1') {
     void switchMode('live');
   } else if (k === '2') {
@@ -799,10 +799,18 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-$('btn-toggle-labels').onclick = () => {
-  showLabels = !showLabels;
+function setLabels(on: boolean): void {
+  showLabels = on;
   $('btn-toggle-labels').classList.toggle('active', showLabels);
-};
+}
+
+function setDrawer(on: boolean): void {
+  drawerOpen = on;
+  $('kitchen-drawer').classList.toggle('hidden', !drawerOpen);
+  $('btn-toggle-drawer').classList.toggle('active', drawerOpen);
+}
+
+$('btn-toggle-labels').onclick = () => setLabels(!showLabels);
 
 $('btn-alerts').onclick = () => {
   void cycleAlertMode();
@@ -810,9 +818,7 @@ $('btn-alerts').onclick = () => {
 renderAlertButton();
 
 $('btn-toggle-drawer').onclick = () => {
-  drawerOpen = !drawerOpen;
-  $('kitchen-drawer').classList.toggle('hidden', !drawerOpen);
-  $('btn-toggle-drawer').classList.toggle('active', drawerOpen);
+  setDrawer(!drawerOpen);
 };
 
 $('btn-close-inspector').onclick = () => {
@@ -842,7 +848,15 @@ $('btn-lang').onclick = () => {
 setBoardTab('served');
 
 // ?compact=1 (used by the macOS menu bar popover): diorama only, no header or station bar.
-if (new URLSearchParams(location.search).get('compact') === '1') document.body.classList.add('compact');
+if (isCompact) document.body.classList.add('compact');
+
+// Controls for the macOS menu bar app (it calls these with evaluateJavaScript, and also passes
+// ?theme=<id>&labels=1&board=1 when it first loads the page).
+(window as unknown as { cozyHarness: unknown }).cozyHarness = {
+  setTheme: (id: string) => selectTheme(id),
+  setLabels: (on: boolean) => setLabels(Boolean(on)),
+  setBoard: (on: boolean) => setDrawer(Boolean(on)),
+};
 
 async function bootstrap(): Promise<void> {
   const res = await safeFetch('/api/themes');
@@ -855,8 +869,12 @@ async function bootstrap(): Promise<void> {
     const saved = localStorage.getItem('cozy_harness_theme');
     if (saved && themes.some((t) => t.id === saved)) preferred = saved;
   } catch {}
+  const asked = urlParams.get('theme');
+  if (asked && themes.some((t) => t.id === asked)) preferred = asked;
   if (themes.length) selectTheme(preferred);
   else renderStationBar();
+  if (urlParams.get('labels') === '1') setLabels(true);
+  if (urlParams.get('board') === '1') setDrawer(true);
 }
 
 function connectWs(): void {

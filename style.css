@@ -506,7 +506,13 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
 
 /* Compact view for the macOS menu bar popover (?compact=1) */
 body.compact .topbar,
-body.compact #station-bar,
-body.compact #kitchen-drawer {
+body.compact #station-bar {
   display: none !important;
+}
+/* Task board inside the popover (menu bar → Task Board): a narrower panel hugging the right edge */
+body.compact .drawer {
+  top: 8px;
+  right: 8px;
+  bottom: 8px;
+  width: min(300px, calc(100vw - 16px));
 }
