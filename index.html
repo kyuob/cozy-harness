@@ -12,6 +12,8 @@
     <canvas id="kitchen-canvas" class="kitchen-canvas"></canvas>
     <div id="chef-labels" class="chef-labels"></div>
 
+    <div id="position-status" role="status" class="glass-btn hidden" style="position:absolute;bottom:1rem;left:1rem;z-index:20"></div>
+
     <header class="topbar">
       <div class="brand">
         <span id="brand-icon" class="brand-icon">🍽️</span>
@@ -61,6 +63,7 @@
           <input id="order-input" class="order-input" type="text" placeholder="에이전트에 전달할 작업 입력…" maxlength="80" />
           <button type="submit" class="glass-btn sm active">추가</button>
         </form>
+        <div id="order-status" role="status"></div>
         <div id="orders-list" class="roster-list"></div>
       </div>
 

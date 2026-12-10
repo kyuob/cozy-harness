@@ -69,14 +69,14 @@ export function loadPersistedState(filePath = defaultStatePath()): {
 export function savePersistedState(
   data: { orders: OrderTicket[]; servedDishes: ServedDish[]; chefPositions?: ChefPositionMap },
   filePath = defaultStatePath(),
-): void {
-  if (!filePath || filePath === ':memory:') return;
+): boolean {
+  if (!filePath || filePath === ':memory:') return true;
   try {
     const orders = data.orders.filter((o) => !o.synthetic).slice(-MAX_PERSISTED_ITEMS);
     const servedDishes = data.servedDishes.filter((d) => !d.synthetic).slice(-MAX_PERSISTED_ITEMS);
     const chefPositions = sanitizeChefPositions(data.chefPositions);
     const signature = JSON.stringify({ filePath, orders, servedDishes, chefPositions });
-    if (signature === lastSavedSignature) return;
+    if (signature === lastSavedSignature) return true;
 
     mkdirSync(dirname(filePath), { recursive: true, mode: 0o700 });
     const payload: PersistedKitchenData = {
@@ -90,8 +90,9 @@ export function savePersistedState(
     writeFileSync(tmp, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 });
     renameSync(tmp, filePath);
     lastSavedSignature = signature;
+    return true;
   } catch {
-    // Never crash the dashboard on transient filesystem errors.
+    return false;
   }
 }
 

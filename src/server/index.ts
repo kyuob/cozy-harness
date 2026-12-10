@@ -13,9 +13,10 @@ import { KitchenHarnessState } from './fsm.ts';
 import { loadPersistedState, savePersistedState } from './persistence.ts';
 import { DemoKitchenSimulator, LocalSessionWatcher } from './sources.ts';
 import { themeRevision } from './theme-revision.ts';
+import { dashboardPort } from './port.ts';
 import { ROOT_DIR } from './paths.ts';
 
-const PORT = Number(process.env.PORT ?? 4318);
+const PORT = dashboardPort();
 const HOST = process.env.HOST ?? '127.0.0.1';
 const PUBLIC_DIR = resolve(join(ROOT_DIR, 'public'));
 const THEMES_DIR = resolve(join(ROOT_DIR, 'themes'));
@@ -119,64 +120,11 @@ function broadcast(): void {
   }
 }
 
-function isPidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function reclaimPortIfCozyHarness(port: number): void {
-  if (process.platform === 'win32') return;
-  try {
-    const res = Bun.spawnSync(['lsof', `-tiTCP:${port}`, '-sTCP:LISTEN'], { stdout: 'pipe', stderr: 'ignore' });
-    const pids = new TextDecoder()
-      .decode(res.stdout)
-      .split(/\s+/)
-      .map((s) => Number(s.trim()))
-      .filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
-    for (const pid of pids) {
-      const ps = Bun.spawnSync(['ps', '-p', String(pid), '-o', 'command='], { stdout: 'pipe', stderr: 'ignore' });
-      const cmd = new TextDecoder().decode(ps.stdout).trim();
-      // Only terminate previous Cozy Harness server instances, never unrelated apps
-      if (!cmd || (!cmd.includes('src/server/index.ts') && !cmd.includes('cozy-harness'))) continue;
-      try {
-        process.kill(pid, 'SIGTERM');
-      } catch {
-        continue;
-      }
-      const deadline = Date.now() + 450;
-      while (Date.now() < deadline && isPidAlive(pid)) {
-        Bun.sleepSync(40);
-      }
-      if (isPidAlive(pid)) {
-        try {
-          process.kill(pid, 'SIGKILL');
-        } catch {
-          // Already exited
-        }
-        const killDeadline = Date.now() + 250;
-        while (Date.now() < killDeadline && isPidAlive(pid)) {
-          Bun.sleepSync(30);
-        }
-      }
-      console.log(`♻️ Stopped previous Cozy Harness server (PID ${pid}) on port ${port}`);
-    }
-  } catch {
-    // Best-effort port reclaim; fall through to normal Bun.serve behavior.
-  }
-}
-
-reclaimPortIfCozyHarness(PORT);
-
 const watcher = new LocalSessionWatcher(state, persistAndBroadcast);
 const simulator = new DemoKitchenSimulator(state, broadcast);
-watcher.start();
-simulator.start();
 
-const server = Bun.serve({
+
+const listen = () => Bun.serve({
   hostname: HOST,
   port: PORT,
   async fetch(req, srv) {
@@ -284,7 +232,11 @@ const server = Bun.serve({
         cwd: parsed.data.cwd ?? null,
         prompt: parsed.data.prompt ?? null,
       });
-      persistAndBroadcast();
+      if (!savePersistedState(state.exportPersisted())) {
+        state.removeOrder(order.id);
+        return Response.json({ error: 'Could not save order' }, { status: 503 });
+      }
+      broadcast();
       return Response.json({ ok: true, order });
     }
 
@@ -331,9 +283,15 @@ const server = Bun.serve({
       if (rev !== undefined && typeof rev !== 'string') {
         return Response.json({ ok: false, error: 'rev must be a string' }, { status: 400 });
       }
+      const previous = state.exportPersisted().chefPositions[themeId]?.[slotKey];
       const ok = state.setChefPosition(themeId, slotKey, x, y, rev);
       if (!ok) return Response.json({ ok: false, error: 'Invalid themeId, slotKey, or coordinates' }, { status: 400 });
-      persistAndBroadcast();
+      if (!savePersistedState(state.exportPersisted())) {
+        if (previous) state.setChefPosition(themeId, slotKey, previous.x, previous.y, previous.rev);
+        else state.resetChefPositions(themeId, slotKey);
+        return Response.json({ error: 'Could not save position' }, { status: 503 });
+      }
+      broadcast();
       return Response.json({ ok: true });
     }
 
@@ -374,6 +332,20 @@ const server = Bun.serve({
     message() {},
   },
 });
+
+function startServer() {
+  try {
+    return listen();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
+    console.error(`Port ${PORT} is already in use. Open the running dashboard or choose another PORT.`);
+    process.exit(1);
+  }
+}
+
+const server = startServer();
+watcher.start();
+simulator.start();
 
 const shutdown = (): void => {
   watcher.stop();

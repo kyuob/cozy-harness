@@ -165,12 +165,17 @@ const scene = createDioramaScene($<HTMLCanvasElement>('kitchen-canvas'), {
     scene.focusDish(dishId);
     renderInspector();
   },
-  onMoveChef(themeId, slotKey, x, y, rev) {
-    void safeFetch('/api/chef-positions', {
+  async onMoveChef(themeId, slotKey, x, y, rev) {
+    const response = await safeFetch('/api/chef-positions', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ themeId, slotKey, x, y, rev }),
     });
+    const status = $('position-status');
+    status.classList.toggle('hidden', Boolean(response?.ok));
+    status.textContent = response?.ok ? '' : (lang === 'ko'
+      ? '위치를 저장하지 못했습니다. 연결을 확인하고 캐릭터를 다시 옮겨 주세요.'
+      : 'Position not saved. Check the connection and drag the character again.');
   },
   onLabels(labels, dishLabels) {
     updateFloatingLabels(labels, dishLabels);
@@ -681,12 +686,20 @@ $<HTMLFormElement>('order-form').onsubmit = async (e) => {
   const select = $<HTMLSelectElement>('order-agent');
   const title = input.value.trim();
   if (!title) return;
-  input.value = '';
-  await safeFetch('/api/orders', {
+  const submit = $<HTMLFormElement>('order-form').querySelector<HTMLButtonElement>('button[type=submit]')!;
+  if (submit.disabled) return;
+  submit.disabled = true;
+  const original = input.value;
+  const response = await safeFetch('/api/orders', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ title, provider: select.value }),
   });
+  submit.disabled = false;
+  if (response?.ok && input.value === original) input.value = '';
+  $('order-status').textContent = response?.ok ? '' : (lang === 'ko'
+    ? '주문을 저장하지 못했습니다. 연결을 확인한 뒤 다시 추가해 주세요.'
+    : 'Order not saved. Check the connection and submit again.');
 };
 
 $('btn-ack-dish').onclick = async () => {

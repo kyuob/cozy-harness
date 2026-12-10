@@ -1,7 +1,8 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { defaultStatePath } from '../src/server/persistence.ts';
+import { dashboardPort, hookUrl, portFile } from '../src/server/port.ts';
 import { IS_COMPILED, ROOT_DIR } from '../src/server/paths.ts';
 
 // Source/npm installs run the hook script with bun; the compiled binary calls itself with `hook`.
@@ -16,16 +17,17 @@ function getHome(): string {
   return process.env.COZY_TEST_HOME || homedir();
 }
 
-function readJsonSafe(filePath: string): Record<string, unknown> {
-  if (!existsSync(filePath)) return {};
+function readConfig(filePath: string): Record<string, unknown> {
+  let raw: string;
   try {
-    const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
+    raw = readFileSync(filePath, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw error;
   }
+  const parsed: unknown = JSON.parse(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Expected a JSON object');
+  return parsed as Record<string, unknown>;
 }
 
 function containsCozyHook(obj: unknown): boolean {
@@ -147,12 +149,20 @@ export async function runDoctor(): Promise<void> {
     ['Antigravity CLI', join(home, '.gemini', 'config', 'hooks.json')],
   ];
   for (const [label, fp] of hookFiles) {
-    const installed = existsSync(fp) && containsCozyHook(readJsonSafe(fp));
+    let installed: boolean;
+    try {
+      installed = containsCozyHook(readConfig(fp));
+    } catch {
+      console.log(`  ❌ ${label}: unreadable configuration (${fp})`);
+      continue;
+    }
     console.log(installed ? `  ✅ ${label}: connected (${fp})` : `  ⚠️  ${label}: not connected (run "bun run setup --${label.split(' ')[0]!.toLowerCase()}")`);
   }
 
   console.log('\n🌐 Server Health:');
-  const port = Number(process.env.PORT ?? 4318);
+  const port = dashboardPort();
+  const expectedUrl = `http://127.0.0.1:${port}/api/hook`;
+  console.log(hookUrl() === expectedUrl ? `  Hook destination: ${expectedUrl}` : '  ⚠️ Hook URL override differs from the local dashboard endpoint');
   try {
     const res = await fetch(`http://127.0.0.1:${port}/api/snapshot`, { signal: AbortSignal.timeout(600) });
     if (res.ok) {
@@ -196,13 +206,31 @@ export function runSetup(args: string[]): void {
   ];
 
   console.log(`🪝 Cozy Harness Hook Setup${dryRun ? ' (dry-run)' : ''}\n`);
+  if (process.env.PORT !== undefined) {
+    const port = dashboardPort();
+    if (!dryRun) {
+      const path = portFile();
+      mkdirSync(dirname(path), { recursive: true });
+      const temporary = `${path}.${process.pid}.tmp`;
+      writeFileSync(temporary, String(port), { mode: 0o600 });
+      renameSync(temporary, path);
+    }
+    console.log(`  Dashboard port: ${port}${dryRun ? ' (dry-run)' : ''}`);
+  }
   let touched = 0;
   for (const t of targets) {
     if (!t.enabled) {
       console.log(`  ⏭️  ${t.name}: skipped (not detected; pass --${t.name.split(' ')[0]!.toLowerCase()} to force)`);
       continue;
     }
-    const existing = readJsonSafe(t.path);
+    let existing: Record<string, unknown>;
+    try {
+      existing = readConfig(t.path);
+    } catch (error) {
+      console.error(`  ❌ Skipping ${t.path}: ${error instanceof Error ? error.name : 'read error'}; check file permissions and JSON format.`);
+      process.exitCode = 1;
+      continue;
+    }
     const { changed, next } = t.merge(existing);
     if (!changed) {
       console.log(`  ✅ ${t.name}: already configured (${t.path})`);

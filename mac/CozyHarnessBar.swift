@@ -1,11 +1,18 @@
 // Cozy Harness menu bar app (beta).
 // Always shows "❓ waiting  🍳 working  ✅ done" in the menu bar and opens the diorama in a popover.
 // Right-click menu: theme, nameplates, task board, sound, open in browser, quit.
-// Starts the bundled `cozy-harness` server when nothing is listening on 127.0.0.1:4318, and stops it on quit.
+// Starts the bundled `cozy-harness` server when nothing is listening on the configured local port, and stops it on quit.
 import AppKit
 import WebKit
 
-let port = ProcessInfo.processInfo.environment["COZY_HARNESS_PORT"] ?? "4318"
+let port: String = {
+    let env = ProcessInfo.processInfo.environment
+    let path = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cozy-harness/port")
+    let saved = try? String(contentsOf: path, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+    let raw = env["COZY_HARNESS_PORT"] ?? env["PORT"] ?? saved ?? "4318"
+    guard let number = UInt16(raw), number > 0 else { return "4318" }
+    return String(number)
+}()
 let baseURL = URL(string: "http://127.0.0.1:\(port)")!
 
 struct Counts { var working = 0; var waiting = 0; var done = 0; var online = false }

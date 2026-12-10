@@ -29,7 +29,7 @@ bun install
 bun run dev
 ```
 
-Open [http://127.0.0.1:4318](http://127.0.0.1:4318) (set `PORT=4320 cozy-harness` or `PORT=4320 bun run dev` if port `4318` is in use).
+Open [http://127.0.0.1:4318](http://127.0.0.1:4318) by default. For a different port, run `PORT=4320 cozy-harness setup` (source checkout: `PORT=4320 bun run setup`), then start the dashboard normally and open `http://127.0.0.1:4320`. Setup remembers the port for the dashboard, installed hooks, and doctor. An explicit `COZY_HARNESS_URL` still overrides the hook destination.
 
 - **One-command hook setup & diagnostics:** run `bun run setup` (supports `--dry-run`, `--claude`, `--codex`, `--antigravity`) and `bun run doctor` to verify transcript sources, hooks, and server health.
 - **Keyboard shortcuts:** `T` cycle theme · `L` toggle nameplates · `B` toggle task board · `1`/`2` Live/Demo · `0` overview camera · `?` shortcuts help · `Esc` close.
@@ -40,7 +40,7 @@ Open [http://127.0.0.1:4318](http://127.0.0.1:4318) (set `PORT=4320 cozy-harness
 ### Other ways to run
 
 - **Standalone binary:** `bun run compile` writes `dist/cozy-harness-<os>-<arch>/` — a `cozy-harness` executable (Bun runtime included, no install needed) with `public/` and `themes/` beside it. `cozy-harness setup` points hooks at that executable.
-- **macOS menu bar (beta):** `sh mac/build.sh` builds `dist/CozyHarness.app`. The menu bar always shows `❓ waiting  🍳 working  ✅ done`; click it for the diorama in a popover, right-click to switch to a short working-only title, or for theme, nameplates, task board, sound, "Open in Browser" and "Quit". It starts its own server if nothing is running on port 4318 and stops it on quit. The app is ad-hoc signed for local use, not notarized. See [mac/README.md](mac/README.md).
+- **macOS menu bar (beta):** `sh mac/build.sh` builds `dist/CozyHarness.app`. The menu bar always shows `❓ waiting  🍳 working  ✅ done`; click it for the diorama in a popover, right-click to switch to a short working-only title, or for theme, nameplates, task board, sound, "Open in Browser" and "Quit". It starts its own server if nothing is running on the configured port (default 4318) and stops it on quit. The app is ad-hoc signed for local use, not notarized. See [mac/README.md](mac/README.md).
 
 ![Cozy Harness menu bar popover](docs/overlay-menubar.jpg)
 
@@ -138,6 +138,7 @@ bun run dev
 
 브라우저에서 [http://127.0.0.1:4318](http://127.0.0.1:4318)을 여세요.
 
+- **다른 포트로 실행:** `PORT=4320 cozy-harness setup`(소스 설치는 `PORT=4320 bun run setup`)을 한 번 실행하면 서버·훅·doctor가 해당 포트를 사용합니다. 서버 실행 후 `http://127.0.0.1:4320`을 여세요.
 - **훅 자동 연결 & 진단:** `bun run setup`(`--dry-run` 지원)으로 Claude/Codex/Antigravity 훅을 안전하게 자동 병합하고, `bun run doctor`로 연결 상태를 점검할 수 있습니다.
 - **키보드 단축키:** `T` 테마 전환 · `L` 이름표 · `B` 주문표 · `1`/`2` Live/Demo 전환 · `0` 전체 시점 · `?` 단축키 도움말 · `Esc` 닫기.
 
@@ -147,7 +148,7 @@ bun run dev
 ### 다른 실행 방법
 
 - **단일 실행 파일:** `bun run compile`이 `dist/cozy-harness-<os>-<arch>/`에 `cozy-harness` 실행 파일(Bun 포함, 설치 불필요)과 옆에 `public/`·`themes/` 폴더를 만듭니다. `cozy-harness setup`은 훅을 이 실행 파일로 연결합니다.
-- **맥 상단바 (베타):** `sh mac/build.sh`로 `dist/CozyHarness.app`을 만듭니다. 상단바에 `❓ 대기  🍳 진행 중  ✅ 완료` 개수가 항상 보이고, 누르면 팝오버로 디오라마가, 오른쪽 클릭하면 상단바 표시(전체 / 진행 중만)·테마·이름표·주문표·소리 설정과 "브라우저로 열기"·"종료"가 나옵니다. 4318 포트에 서버가 없으면 직접 띄우고 종료할 때 함께 끕니다. 로컬용 임시 서명이며 공증은 하지 않았습니다. 자세한 내용은 [mac/README.md](mac/README.md).
+- **맥 상단바 (베타):** `sh mac/build.sh`로 `dist/CozyHarness.app`을 만듭니다. 상단바에 `❓ 대기  🍳 진행 중  ✅ 완료` 개수가 항상 보이고, 누르면 팝오버로 디오라마가, 오른쪽 클릭하면 상단바 표시(전체 / 진행 중만)·테마·이름표·주문표·소리 설정과 "브라우저로 열기"·"종료"가 나옵니다. 설정한 포트(기본 4318)에 서버가 없으면 직접 띄우고 종료할 때 함께 끕니다. 로컬용 임시 서명이며 공증은 하지 않았습니다. 자세한 내용은 [mac/README.md](mac/README.md).
 
 ![맥 상단바 팝오버](docs/overlay-menubar.jpg)
 

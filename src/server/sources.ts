@@ -1,4 +1,5 @@
 import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
+import { StringDecoder } from 'node:string_decoder';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { AgentProvider, CuisineStationId, HarnessHookEvent } from '../shared/types.ts';
@@ -9,8 +10,8 @@ interface WatchedFile {
   provider: AgentProvider;
   sessionId: string;
   offset: number;
-  mtimeMs: number;
   partial: string;
+  decoder: StringDecoder;
   lastSeenAt: number;
 }
 
@@ -36,9 +37,9 @@ function safeStat(filePath: string) {
  * Discovers recent local AI coding agent JSONL transcripts across
  * Claude Code, Codex CLI, and Antigravity CLI.
  */
-export function discoverRecentTranscripts(now = Date.now()): Array<{ path: string; provider: AgentProvider; sessionId: string; mtimeMs: number }> {
+export function discoverRecentTranscripts(now = Date.now()): Array<{ path: string; provider: AgentProvider; sessionId: string; mtimeMs: number; size: number }> {
   const home = homedir();
-  const found: Array<{ path: string; provider: AgentProvider; sessionId: string; mtimeMs: number }> = [];
+  const found: Array<{ path: string; provider: AgentProvider; sessionId: string; mtimeMs: number; size: number }> = [];
 
   // 1. Antigravity CLI (~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl)
   const agyBrain = join(home, '.gemini', 'antigravity-cli', 'brain');
@@ -47,7 +48,7 @@ export function discoverRecentTranscripts(now = Date.now()): Array<{ path: strin
       const logPath = join(agyBrain, convId, '.system_generated', 'logs', 'transcript.jsonl');
       const st = safeStat(logPath);
       if (st && st.isFile() && now - st.mtimeMs <= RECENCY_WINDOW_MS) {
-        found.push({ path: logPath, provider: 'antigravity', sessionId: `agy:${convId.slice(0, 8)}`, mtimeMs: st.mtimeMs });
+        found.push({ path: logPath, provider: 'antigravity', sessionId: `agy:${convId.slice(0, 8)}`, mtimeMs: st.mtimeMs, size: st.size });
       }
     }
   }
@@ -62,7 +63,7 @@ export function discoverRecentTranscripts(now = Date.now()): Array<{ path: strin
         const full = join(projDir, file);
         const st = safeStat(full);
         if (st && st.isFile() && now - st.mtimeMs <= RECENCY_WINDOW_MS) {
-          found.push({ path: full, provider: 'claude', sessionId: `claude:${basename(file, '.jsonl').slice(0, 8)}`, mtimeMs: st.mtimeMs });
+          found.push({ path: full, provider: 'claude', sessionId: `claude:${basename(file, '.jsonl').slice(0, 8)}`, mtimeMs: st.mtimeMs, size: st.size });
         }
       }
     }
@@ -82,7 +83,7 @@ export function discoverRecentTranscripts(now = Date.now()): Array<{ path: strin
         if (st.isDirectory() && depth < 4) {
           stack.push({ dir: full, depth: depth + 1 });
         } else if (entry.endsWith('.jsonl') && now - st.mtimeMs <= RECENCY_WINDOW_MS) {
-          found.push({ path: full, provider: 'codex', sessionId: `codex:${basename(entry, '.jsonl').slice(-8)}`, mtimeMs: st.mtimeMs });
+          found.push({ path: full, provider: 'codex', sessionId: `codex:${basename(entry, '.jsonl').slice(-8)}`, mtimeMs: st.mtimeMs, size: st.size });
         }
       }
     }
@@ -214,7 +215,7 @@ export class LocalSessionWatcher {
     this.timer = null;
   }
 
-  private readRange(filePath: string, offset: number, maxBytes = 65_536): { chunk: string; nextOffset: number } | null {
+  private readRange(filePath: string, offset: number, decoder: StringDecoder, maxBytes = 65_536): { chunk: string; nextOffset: number } | null {
     let fd: number | null = null;
     try {
       const st = safeStat(filePath);
@@ -225,7 +226,7 @@ export class LocalSessionWatcher {
       fd = openSync(filePath, 'r');
       const buf = Buffer.allocUnsafe(toRead);
       const bytesRead = readSync(fd, buf, 0, toRead, start);
-      return { chunk: buf.subarray(0, bytesRead).toString('utf8'), nextOffset: start + bytesRead };
+      return { chunk: decoder.write(buf.subarray(0, bytesRead)), nextOffset: start + bytesRead };
     } catch {
       return null;
     } finally {
@@ -243,25 +244,27 @@ export class LocalSessionWatcher {
       let entry = this.watched.get(item.path);
       const isInitialAttach = !entry;
       if (!entry) {
-        const st = safeStat(item.path);
-        const size = st?.size ?? 0;
         entry = {
           path: item.path,
           provider: item.provider,
           sessionId: item.sessionId,
-          offset: Math.max(0, size - 8192),
-          mtimeMs: 0,
+          offset: Math.max(0, item.size - 8192),
           partial: '',
+          decoder: new StringDecoder('utf8'),
           lastSeenAt: now,
         };
         this.watched.set(item.path, entry);
       }
       entry.lastSeenAt = now;
-      if (item.mtimeMs <= entry.mtimeMs) continue;
-      entry.mtimeMs = item.mtimeMs;
+      if (item.size < entry.offset) {
+        entry.offset = 0;
+        entry.partial = '';
+        entry.decoder = new StringDecoder('utf8');
+      }
+      if (item.size === entry.offset) continue;
 
-      const res = this.readRange(item.path, entry.offset);
-      if (!res || !res.chunk) continue;
+      const res = this.readRange(item.path, entry.offset, entry.decoder);
+      if (!res) continue;
       entry.offset = res.nextOffset;
 
       const combined = entry.partial + res.chunk;
@@ -270,7 +273,7 @@ export class LocalSessionWatcher {
       // Hold back any incomplete trailing line until the agent finishes writing `\n`.
       entry.partial = endsWithNewline ? '' : (rawLines.pop() ?? '');
 
-      const lines = rawLines.filter(Boolean).slice(-8);
+      const lines = isInitialAttach ? rawLines.filter(Boolean).slice(-8) : rawLines;
       for (const line of lines) {
         const ev = decodeTranscriptLine(line, entry.provider, entry.sessionId);
         if (!ev) continue;

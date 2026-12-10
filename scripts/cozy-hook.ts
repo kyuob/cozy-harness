@@ -1,9 +1,9 @@
+import { hookUrl } from '../src/server/port.ts';
 import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
 import { STATIONS, type AgentProvider, type HarnessHookEvent } from '../src/shared/types.ts';
 
 const TIMEOUT_MS = 250;
-const DEFAULT_URL = 'http://127.0.0.1:4318/api/hook';
 const providers: readonly AgentProvider[] = ['claude', 'codex', 'antigravity', 'gemini', 'custom'];
 const nativeKinds = new Map<string, HarnessHookEvent['kind']>([
   ['SessionStart', 'session_start'],
@@ -80,7 +80,7 @@ async function sendHook(args: string[]): Promise<void> {
     timestamp: typeof input.timestamp === 'number' && Number.isFinite(input.timestamp) ? input.timestamp : undefined,
   };
 
-  await fetch(Bun.env.COZY_HARNESS_URL || DEFAULT_URL, {
+  await fetch(hookUrl(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(event),
