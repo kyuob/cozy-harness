@@ -172,9 +172,9 @@ describe('KitchenHarnessState', () => {
     kitchen.applyEvent({ sessionId: 'demo', kind: 'tool_start', timestamp: 1000 }, true);
 
     kitchen.sweepStale(1500, 500);
-    expect(kitchen.snapshot(1500).chefs.map((chef) => chef.id)).toEqual(['old', 'updated', 'demo']);
+    expect(kitchen.snapshot(1500).chefs.map((chef) => chef.id)).toEqual(['old', 'updated']);
     kitchen.sweepStale(1501, 500);
-    expect(kitchen.snapshot(1501).chefs.map((chef) => chef.id)).toEqual(['updated', 'demo']);
+    expect(kitchen.snapshot(1501).chefs.map((chef) => chef.id)).toEqual(['updated']);
 
     kitchen.sweepStale(60_000);
     expect(kitchen.hasLiveSessions()).toBe(true);
@@ -182,6 +182,8 @@ describe('KitchenHarnessState', () => {
     expect(kitchen.hasLiveSessions()).toBe(true);
     kitchen.sweepStale(1201 + 15 * 60_000);
     expect(kitchen.hasLiveSessions()).toBe(false);
+    expect(kitchen.snapshot(1201 + 15 * 60_000).chefs).toEqual([]);
+    kitchen.setMode('demo');
     expect(kitchen.snapshot(1201 + 15 * 60_000).chefs).toMatchObject([{ id: 'demo', state: 'working', runningMs: 0 }]);
   });
 
@@ -193,14 +195,11 @@ describe('KitchenHarnessState', () => {
     kitchen.applyEvent({ sessionId: 'demo-delegating', kind: 'delegate', timestamp: 1003 }, true);
     kitchen.applyEvent({ sessionId: 'demo-done', kind: 'turn_end', timestamp: 1004 }, true);
 
-    const hybrid = kitchen.snapshot(1100);
-    expect(kitchen.getMode()).toBe('hybrid');
-    expect(hybrid.mode).toBe('hybrid');
-    expect(hybrid.now).toBe(1100);
-    expect(hybrid.chefs.map((chef) => chef.id)).toEqual([
-      'live-cooking', 'live-waiting', 'demo-thinking', 'demo-delegating', 'demo-done',
-    ]);
-    expect(hybrid.stats).toEqual({ activeCount: 5, cookingCount: 3, waitingCount: 1, orderCount: 1, servedCount: 1, liveCount: 2, demoCount: 3 });
+    expect(kitchen.getMode()).toBe('live');
+    const initial = kitchen.snapshot(1100);
+    expect(initial.mode).toBe('live');
+    expect(initial.now).toBe(1100);
+    expect(initial.chefs.map((chef) => chef.id)).toEqual(['live-cooking', 'live-waiting']);
 
     kitchen.setMode('live');
     const live = kitchen.snapshot(1200);
@@ -219,7 +218,7 @@ describe('KitchenHarnessState', () => {
 
     kitchen.clearSynthetic();
     expect(kitchen.snapshot(1400).chefs).toEqual([]);
-    kitchen.setMode('hybrid');
+    kitchen.setMode('live');
     expect(kitchen.snapshot(1500).chefs.map((chef) => chef.id)).toEqual(['live-cooking', 'live-waiting']);
   });
 

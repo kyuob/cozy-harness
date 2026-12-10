@@ -29,7 +29,8 @@ export type CookingAction =
   | 'taste'
   | 'rest';
 
-export type HarnessMode = 'hybrid' | 'live' | 'demo';
+/** live = real agent sessions only (default); demo = simulated staff only. */
+export type HarnessMode = 'live' | 'demo';
 
 export interface StationMeta {
   id: CuisineStationId;

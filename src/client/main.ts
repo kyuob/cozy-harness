@@ -720,7 +720,7 @@ function renderShortcutsModal(): void {
     ['T', '다음 테마로 전환', 'Cycle theme'],
     ['L', '이름표 켜기 / 끄기', 'Toggle nameplates'],
     ['B', '주문표 열기 / 닫기', 'Toggle task board'],
-    ['1 / 2 / 3', 'Hybrid / Live / Demo', 'Switch mode'],
+    ['1 / 2', 'Live (실제 에이전트) / Demo (구경용 가짜 직원)', 'Live (real agents) / Demo (simulated staff)'],
     ['0', '전체 디오라마 시점', 'Reset overview camera'],
     ['?', '단축키 도움말', 'Toggle shortcuts help'],
     ['Esc', '열린 창 닫기', 'Close overlay'],
@@ -790,10 +790,8 @@ document.addEventListener('keydown', (e) => {
     $('kitchen-drawer').classList.toggle('hidden', !drawerOpen);
     $('btn-toggle-drawer').classList.toggle('active', drawerOpen);
   } else if (k === '1') {
-    void switchMode('hybrid');
-  } else if (k === '2') {
     void switchMode('live');
-  } else if (k === '3') {
+  } else if (k === '2') {
     void switchMode('demo');
   } else if (k === '0') {
     scene.focusStation('overview');

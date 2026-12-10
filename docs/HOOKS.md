@@ -1,6 +1,6 @@
 # Send agent events to Cozy Harness
 
-Cozy Harness discovers recent local transcripts from Claude Code, Codex CLI, and Antigravity CLI automatically. Hooks add explicit lifecycle events or let you bring your own agent. Start Cozy Harness and select **Hybrid** or **Live** to see hook activity.
+Cozy Harness discovers recent local transcripts from Claude Code, Codex CLI, and Antigravity CLI automatically. Hooks add explicit lifecycle events or let you bring your own agent. Start Cozy Harness and keep it in **Live** mode (the default) to see hook activity.
 
 The examples use Bun and a POSIX shell. Replace `/path/to/cozy-harness` with your checkout's absolute path. If Bun is missing from the hook's `PATH`, use its absolute path too. Merge the example into your existing hook configuration.
 

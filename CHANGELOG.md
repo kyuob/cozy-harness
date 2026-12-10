@@ -2,7 +2,14 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
-## [Unreleased] — 0.5.0
+## [0.5.0-beta.1] — 2026-12-10
+
+### Changed
+- **Live is the default mode, and Hybrid is gone.** Mixing real agents with simulated staff made the room look busy when nothing was running. Live shows only your real sessions; Demo (simulated staff only) stays for a first look and screenshots. Keyboard: `1` Live, `2` Demo. A request for `hybrid` is treated as `live`.
+- The menu bar app counts only real agents, in any mode.
+- README: npm install in Quickstart and a menu bar popover screenshot.
+
+## [0.5.0-beta.0] — 2026-12-10
 
 ### Added
 - **Every species has its own sheet.** `dog`, `redpanda` and `otter` now have dedicated 2×2 sheets in all five themes, drawn to match each theme's outfits. A scene no longer shows the same character twice.

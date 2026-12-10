@@ -108,7 +108,7 @@ export class KitchenHarnessState {
   private readonly servedDishes = new Map<string, ServedDish>();
   private readonly chefPositions: ChefPositionMap = {};
   private readonly events: KitchenEventLog[] = [];
-  private mode: HarnessMode = 'hybrid';
+  private mode: HarnessMode = 'live';
   private eventSeq = 0;
   private orderSeq = 0;
   private dishSeq = 0;
@@ -535,11 +535,7 @@ export class KitchenHarnessState {
   acknowledgeAllDishes(): number {
     let removed = 0;
     for (const [id, dish] of this.servedDishes) {
-      const visible = this.mode === 'live'
-        ? !dish.synthetic
-        : this.mode === 'demo'
-          ? !!dish.synthetic
-          : true;
+      const visible = this.mode === 'demo' ? !!dish.synthetic : !dish.synthetic;
       if (visible) {
         this.servedDishes.delete(id);
         removed++;
@@ -588,11 +584,7 @@ export class KitchenHarnessState {
 
   snapshot(now = Date.now()): KitchenSnapshot {
     const filterByMode = <T extends { synthetic?: boolean }>(items: T[]): T[] =>
-      this.mode === 'live'
-        ? items.filter((s) => !s.synthetic)
-        : this.mode === 'demo'
-          ? items.filter((s) => s.synthetic)
-          : items;
+      this.mode === 'demo' ? items.filter((s) => s.synthetic) : items.filter((s) => !s.synthetic);
 
     const visible = filterByMode([...this.slots.values()]);
     const visibleOrders = filterByMode([...this.orders.values()]).sort((a, b) => b.createdAt - a.createdAt);

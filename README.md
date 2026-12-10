@@ -32,16 +32,17 @@ bun run dev
 Open [http://127.0.0.1:4318](http://127.0.0.1:4318) (set `PORT=4320 cozy-harness` or `PORT=4320 bun run dev` if port `4318` is in use).
 
 - **One-command hook setup & diagnostics:** run `bun run setup` (supports `--dry-run`, `--claude`, `--codex`, `--antigravity`) and `bun run doctor` to verify transcript sources, hooks, and server health.
-- **Keyboard shortcuts:** `T` cycle theme · `L` toggle nameplates · `B` toggle task board · `1`/`2`/`3` Hybrid/Live/Demo · `0` overview camera · `?` shortcuts help · `Esc` close.
+- **Keyboard shortcuts:** `T` cycle theme · `L` toggle nameplates · `B` toggle task board · `1`/`2` Live/Demo · `0` overview camera · `?` shortcuts help · `Esc` close.
 
-- **Hybrid** (default): live local sessions + simulated staff together
-- **Live**: real sessions from local transcripts and HTTP hooks ([Hook setup](docs/HOOKS.md))
-- **Demo**: simulated activity across all stations
+- **Live** (default): only your real agent sessions, from local transcripts and HTTP hooks ([Hook setup](docs/HOOKS.md)). A quiet room means no agent is working.
+- **Demo**: simulated staff only — for a first look, screenshots or testing a theme.
 
 ### Other ways to run
 
 - **Standalone binary:** `bun run compile` writes `dist/cozy-harness-<os>-<arch>/` — a `cozy-harness` executable (Bun runtime included, no install needed) with `public/` and `themes/` beside it. `cozy-harness setup` points hooks at that executable.
 - **macOS menu bar (beta):** `sh mac/build.sh` builds `dist/CozyHarness.app`. The menu bar shows `🍳 working · ❓ waiting`; click it for the diorama in a popover, right-click for "Open in Browser" and "Quit". It starts its own server if nothing is running on port 4318 and stops it on quit. The app is ad-hoc signed for local use, not notarized. See [mac/README.md](mac/README.md).
+
+![Cozy Harness menu bar popover](docs/overlay-menubar.jpg)
 
 ### Five built-in Living Diorama theme packs
 
@@ -138,16 +139,17 @@ bun run dev
 브라우저에서 [http://127.0.0.1:4318](http://127.0.0.1:4318)을 여세요.
 
 - **훅 자동 연결 & 진단:** `bun run setup`(`--dry-run` 지원)으로 Claude/Codex/Antigravity 훅을 안전하게 자동 병합하고, `bun run doctor`로 연결 상태를 점검할 수 있습니다.
-- **키보드 단축키:** `T` 테마 전환 · `L` 이름표 · `B` 주문표 · `1`/`2`/`3` 모드 전환 · `0` 전체 시점 · `?` 단축키 도움말 · `Esc` 닫기.
+- **키보드 단축키:** `T` 테마 전환 · `L` 이름표 · `B` 주문표 · `1`/`2` Live/Demo 전환 · `0` 전체 시점 · `?` 단축키 도움말 · `Esc` 닫기.
 
-- **Hybrid**(기본값): 실제 로컬 세션 + 시뮬레이션 스태프 함께 표시
-- **Live**: 로컬 세션 로그 및 HTTP 훅에서 받은 실제 세션만 표시 ([훅 설정 가이드](docs/HOOKS.md))
-- **Demo**: 시뮬레이션 활동만 표시
+- **Live**(기본값): 로컬 세션 로그와 HTTP 훅에서 받은 실제 에이전트만 표시 ([훅 설정 가이드](docs/HOOKS.md)). 무대가 조용하면 일하는 에이전트가 없다는 뜻입니다.
+- **Demo**: 가짜 직원만 표시 — 처음 구경하거나 스크린샷·테마 확인용
 
 ### 다른 실행 방법
 
 - **단일 실행 파일:** `bun run compile`이 `dist/cozy-harness-<os>-<arch>/`에 `cozy-harness` 실행 파일(Bun 포함, 설치 불필요)과 옆에 `public/`·`themes/` 폴더를 만듭니다. `cozy-harness setup`은 훅을 이 실행 파일로 연결합니다.
 - **맥 상단바 (베타):** `sh mac/build.sh`로 `dist/CozyHarness.app`을 만듭니다. 상단바에 `🍳 진행 중 · ❓ 승인 대기`가 보이고, 누르면 팝오버로 디오라마가, 오른쪽 클릭하면 "브라우저로 열기"·"종료"가 나옵니다. 4318 포트에 서버가 없으면 직접 띄우고 종료할 때 함께 끕니다. 로컬용 임시 서명이며 공증은 하지 않았습니다. 자세한 내용은 [mac/README.md](mac/README.md).
+
+![맥 상단바 팝오버](docs/overlay-menubar.jpg)
 
 ### 기본 제공 리빙 디오라마 테마 팩 5종
 

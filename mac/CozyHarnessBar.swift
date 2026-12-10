@@ -113,9 +113,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static func parse(_ data: Data) -> Counts? {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         var c = Counts(online: true)
-        if let stats = obj["stats"] as? [String: Any] { c.working = stats["cookingCount"] as? Int ?? 0 }
+        // Count only real agents (never demo staff), whatever mode the dashboard is in.
         if let chefs = obj["chefs"] as? [[String: Any]] {
-            c.waiting = chefs.filter { ($0["state"] as? String) == "requires_action" && ($0["synthetic"] as? Bool) != true }.count
+            let real = chefs.filter { ($0["synthetic"] as? Bool) != true }
+            let busy: Set<String> = ["working", "thinking", "delegating", "error"]
+            c.working = real.filter { busy.contains($0["state"] as? String ?? "") }.count
+            c.waiting = real.filter { ($0["state"] as? String) == "requires_action" }.count
         }
         return c
     }

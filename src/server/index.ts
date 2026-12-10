@@ -230,10 +230,12 @@ const server = Bun.serve({
     }
 
     if (url.pathname === '/api/mode' && req.method === 'POST') {
-      const parsed = await readJsonBody<{ mode?: HarnessMode }>(req);
+      const parsed = await readJsonBody<{ mode?: string }>(req);
       if (!parsed.ok) return Response.json({ ok: false, error: parsed.error }, { status: parsed.status });
-      const mode = parsed.data.mode;
-      if (mode !== 'hybrid' && mode !== 'live' && mode !== 'demo') {
+      // 'hybrid' was removed in 0.5.0-beta.1; older clients asking for it get live.
+      const mode: HarnessMode | undefined =
+        parsed.data.mode === 'hybrid' ? 'live' : (parsed.data.mode as HarnessMode | undefined);
+      if (mode !== 'live' && mode !== 'demo') {
         return Response.json({ ok: false, error: 'Invalid mode' }, { status: 400 });
       }
       state.setMode(mode);
