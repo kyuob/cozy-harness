@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to Cozy Harness. Dates are in KST.
+
+## [Unreleased] — 0.5.0
+
+### Added
+- **Every species has its own sheet.** `dog`, `redpanda` and `otter` now have dedicated 2×2 sheets in all five themes, drawn to match each theme's outfits. A scene no longer shows the same character twice.
+- **State sheets.** `spriteSheets.<species>.states.<state>` swaps in a dedicated sheet while an agent is in that state (for example `requires_action`). States without one keep the base sheet. The Botanical Library ships `requires_action` sheets as the first example.
+- **Floor snapping.** Themes can describe `walkable` floor polygons and furniture `colliders`. A character dropped on furniture or off the diorama moves to the nearest open floor. All five themes ship floor data.
+- **Reset positions.** The theme menu has "↺ Reset character positions" for the current theme.
+- **Approval alerts toggle.** The 🔔 button cycles sound → sound + desktop notification (only while the tab is in the background) → muted.
+- **Theme tools.** `bun run theme:new <id> --from <theme>`, `bun run theme:ingest` and `bun run theme:preview <id> --grid`.
+- **Single-file binary and npm package.** `bun run compile` builds a self-contained `cozy-harness` executable. The npm package runs with `bunx cozy-harness`.
+- **macOS menu bar app (beta).** `mac/` holds a small Swift app that shows working and waiting counts in the menu bar and opens the diorama in a popover.
+
+### Changed
+- Saved drag positions remember which version of the theme they were made for. If the theme's layout or background changes, old positions are ignored instead of leaving characters in the wrong spot.
+- The scene draws at 24 fps while nothing moves and returns to full speed while the camera, a drag or a walking character is moving. Idle CPU dropped by roughly three quarters in testing.
+- `theme:ingest` keeps stages at 2720×1530 (it used to shrink them to 1664×936).
+- README images were resized (5.7 MB → 1.3 MB) and the unused gallery image was removed.
+
+### Removed
+- The 3-part `animatedCast` rig (body, head and arm). All themes use 2×2 sheets, and the validator rejects `animatedCast`.
+- Furniture occluder layers are no longer used by the bundled themes.
+
+## [0.4.0] — 2026-12
+
+- 2720×1530 tabletop dioramas for all five themes, 2×2 four-frame sheets for every theme, drag-and-drop character positioning.
+
+## [0.3.0]
+
+- `setup` / `doctor` CLI, jump to the active agent in VS Code, keyboard shortcuts.
+
+## [0.2.0]
+
+- First open-source release.

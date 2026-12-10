@@ -6,3 +6,8 @@ public/
 .env.*
 .cozy-harness/
 _inbox/
+scripts/__pycache__/
+__pycache__/
+docs/internal/
+_preview/
+dist/

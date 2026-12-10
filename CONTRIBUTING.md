@@ -20,12 +20,9 @@ bun test tests
 
 ## Adding a New Theme Pack
 
-1. Create `themes/<your-theme-id>/` (lowercase alphanumeric, `-`, `_`, max 32 chars).
-2. Add `theme.json` (`schemaVersion: 1`, `id` matching the folder name) using [themes/buffet/theme.json](themes/buffet/theme.json) as a reference.
-3. **Living Diorama Mode (Recommended):** Set `"mode": "living"` in `stage` to paint 5–8 seated/working animal specialists directly into `stage/bg.webp` and map up to 15 workstation anchors (spaced at least `0.04` apart) for clean, zero-clipping live activity effects (workstation glow, floating sparkles, alert halos, and central hub beacons). Both open-plan halls and multi-zone studio layouts work cleanly in Living Diorama mode.
-4. Include:
-   - `stage/bg.webp` (16:9 diorama stage)
-   - `CREDITS.md` documenting asset provenance and license
-   - *(`"sprites"` mode only)* `cast/*.webp`, `deliverables/*.webp`, and optional `stage/fg/*.webp` (`occluders[]` + `hubDepthY` + `colliders[]` + `walkGraph`)
-5. Keep the total theme pack size under **8 MB**.
+1. Scaffold from an existing pack: `bun run theme:new <your-theme-id> --from library` (lowercase letters, digits, `-`, max 32 chars). This keeps zones, anchors, hub slots and sheets so the theme runs right away.
+2. Drop new art into `_inbox/`: `<id>_bg.png` (16:9 empty diorama, no characters painted in) and `<id>_<species>_2x2.png` 2×2 four-frame sheets (optional state sheets `<id>_<species>_<state>_2x2.png`), then run `bun run theme:ingest` (needs `pip install pillow numpy`).
+3. Edit `theme.json`: name, icon, zone labels, and `zones.*.anchors` / `hubSlots` at the spots where feet touch open floor (anchors at least `0.04` apart). Optionally add `walkable` floor polygons and `colliders` (draw furniture down to its legs) so dragged characters snap onto the floor.
+4. Check placement with `bun run theme:preview <id> --grid` (writes `_preview/<id>.png`).
+5. Fill in `CREDITS.md` with asset provenance and license, and keep the pack under **8 MB**.
 6. Run `bun run theme:validate` and visually inspect anchors/zones at `http://127.0.0.1:4318/?debug=stage`.

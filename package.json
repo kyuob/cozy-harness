@@ -1,7 +1,6 @@
 {
   "name": "cozy-harness",
-  "version": "0.4.0",
-  "private": true,
+  "version": "0.5.0-beta.0",
   "description": "Cozy Harness — an open-source 2.5D Living Diorama AI agent harness with 5 switchable theme packs, live workstation animations, disk persistence, and Git evidence cards.",
   "license": "MIT",
   "repository": {
@@ -20,6 +19,20 @@
     "bun"
   ],
   "type": "module",
+  "bin": {
+    "cozy-harness": "bin/cozy-harness.ts"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "scripts/*.ts",
+    "scripts/*.py",
+    "public/",
+    "themes/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "engines": {
     "bun": ">=1.2.0"
   },
@@ -30,15 +43,19 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test tests",
     "theme:validate": "bun run scripts/validate-themes.ts",
+    "theme:new": "bun run scripts/theme-new.ts",
+    "theme:ingest": "python3 scripts/ingest-inbox.py",
+    "theme:preview": "python3 scripts/theme-preview.py",
     "doctor": "bun run scripts/cli-tools.ts doctor",
-    "setup": "bun run scripts/cli-tools.ts setup"
-  },
-  "dependencies": {
-    "three": "^0.175.0"
+    "setup": "bun run scripts/cli-tools.ts setup",
+    "compile": "bun run scripts/compile.ts",
+    "prepack": "bun run build",
+    "check": "sh scripts/check-all.sh"
   },
   "devDependencies": {
     "@types/bun": "1.2.15",
     "@types/three": "^0.175.0",
-    "typescript": "^5.8.2"
+    "typescript": "^5.8.2",
+    "three": "^0.175.0"
   }
 }
