@@ -92,8 +92,8 @@
           "lightTint": "#fff6e6"
         },
         {
-          "x": 0.705,
-          "y": 0.585,
+          "x": 0.715,
+          "y": 0.632,
           "scale": 0.86,
           "facing": "left",
           "lightTint": "#fff6e6"
@@ -298,43 +298,321 @@
       "src": "sheets/cat_2x2.webp",
       "cols": 2,
       "rows": 2,
-      "fps": 1.3
+      "fps": 1.3,
+      "states": {
+        "requires_action": {
+          "src": "sheets/cat_requires_action_2x2.webp",
+          "cols": 2,
+          "rows": 2
+        }
+      }
     },
     "fox": {
       "src": "sheets/fox_2x2.webp",
       "cols": 2,
       "rows": 2,
-      "fps": 1.35
+      "fps": 1.35,
+      "states": {
+        "requires_action": {
+          "src": "sheets/fox_requires_action_2x2.webp",
+          "cols": 2,
+          "rows": 2
+        }
+      }
     },
     "bunny": {
       "src": "sheets/bunny_2x2.webp",
       "cols": 2,
       "rows": 2,
-      "fps": 1.35
+      "fps": 1.35,
+      "states": {
+        "requires_action": {
+          "src": "sheets/bunny_requires_action_2x2.webp",
+          "cols": 2,
+          "rows": 2
+        }
+      }
     },
     "bear": {
       "src": "sheets/bear_2x2.webp",
       "cols": 2,
       "rows": 2,
-      "fps": 1.2
+      "fps": 1.2,
+      "states": {
+        "requires_action": {
+          "src": "sheets/bear_requires_action_2x2.webp",
+          "cols": 2,
+          "rows": 2
+        }
+      }
     },
     "dog": {
-      "src": "sheets/fox_2x2.webp",
+      "src": "sheets/dog_2x2.webp",
       "cols": 2,
       "rows": 2,
-      "fps": 1.35
+      "fps": 1.35,
+      "states": {
+        "requires_action": {
+          "src": "sheets/dog_requires_action_2x2.webp",
+          "cols": 2,
+          "rows": 2
+        }
+      }
     },
     "redpanda": {
-      "src": "sheets/cat_2x2.webp",
+      "src": "sheets/redpanda_2x2.webp",
       "cols": 2,
       "rows": 2,
-      "fps": 1.3
+      "fps": 1.3,
+      "states": {
+        "requires_action": {
+          "src": "sheets/redpanda_requires_action_2x2.webp",
+          "cols": 2,
+          "rows": 2
+        }
+      }
     },
     "otter": {
-      "src": "sheets/bear_2x2.webp",
+      "src": "sheets/otter_2x2.webp",
       "cols": 2,
       "rows": 2,
-      "fps": 1.2
+      "fps": 1.2,
+      "states": {
+        "requires_action": {
+          "src": "sheets/otter_requires_action_2x2.webp",
+          "cols": 2,
+          "rows": 2
+        }
+      }
     }
-  }
+  },
+  "walkable": [
+    [
+      [
+        0.1,
+        0.685
+      ],
+      [
+        0.38,
+        0.5
+      ],
+      [
+        0.56,
+        0.47
+      ],
+      [
+        0.93,
+        0.655
+      ],
+      [
+        0.5,
+        0.94
+      ]
+    ]
+  ],
+  "colliders": [
+    {
+      "id": "writing_desk",
+      "poly": [
+        [
+          0.15,
+          0.6
+        ],
+        [
+          0.22,
+          0.57
+        ],
+        [
+          0.3,
+          0.62
+        ],
+        [
+          0.3,
+          0.685
+        ],
+        [
+          0.23,
+          0.735
+        ],
+        [
+          0.15,
+          0.665
+        ]
+      ]
+    },
+    {
+      "id": "window_desk",
+      "poly": [
+        [
+          0.21,
+          0.53
+        ],
+        [
+          0.3,
+          0.48
+        ],
+        [
+          0.34,
+          0.5
+        ],
+        [
+          0.34,
+          0.55
+        ],
+        [
+          0.26,
+          0.61
+        ],
+        [
+          0.21,
+          0.58
+        ]
+      ]
+    },
+    {
+      "id": "map_table",
+      "poly": [
+        [
+          0.31,
+          0.71
+        ],
+        [
+          0.39,
+          0.675
+        ],
+        [
+          0.47,
+          0.72
+        ],
+        [
+          0.47,
+          0.795
+        ],
+        [
+          0.39,
+          0.855
+        ],
+        [
+          0.31,
+          0.785
+        ]
+      ]
+    },
+    {
+      "id": "archive_table",
+      "poly": [
+        [
+          0.43,
+          0.59
+        ],
+        [
+          0.5,
+          0.56
+        ],
+        [
+          0.57,
+          0.59
+        ],
+        [
+          0.53,
+          0.65
+        ],
+        [
+          0.53,
+          0.7
+        ],
+        [
+          0.47,
+          0.7
+        ],
+        [
+          0.47,
+          0.65
+        ]
+      ]
+    },
+    {
+      "id": "clockwork_bench",
+      "poly": [
+        [
+          0.57,
+          0.47
+        ],
+        [
+          0.63,
+          0.44
+        ],
+        [
+          0.72,
+          0.48
+        ],
+        [
+          0.72,
+          0.54
+        ],
+        [
+          0.66,
+          0.59
+        ],
+        [
+          0.57,
+          0.53
+        ]
+      ]
+    },
+    {
+      "id": "tea_corner",
+      "poly": [
+        [
+          0.56,
+          0.73
+        ],
+        [
+          0.6,
+          0.7
+        ],
+        [
+          0.69,
+          0.7
+        ],
+        [
+          0.7,
+          0.77
+        ],
+        [
+          0.63,
+          0.82
+        ],
+        [
+          0.57,
+          0.78
+        ]
+      ]
+    },
+    {
+      "id": "post_counter",
+      "poly": [
+        [
+          0.72,
+          0.6
+        ],
+        [
+          0.8,
+          0.56
+        ],
+        [
+          0.9,
+          0.6
+        ],
+        [
+          0.9,
+          0.66
+        ],
+        [
+          0.81,
+          0.71
+        ]
+      ]
+    }
+  ]
 }
