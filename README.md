@@ -12,12 +12,24 @@ Cozy Harness is an open-source **2.5D miniature diorama AI agent harness** that 
 
 Requires [Bun](https://bun.sh/) `>= 1.2` and a browser with WebGL enabled.
 
+**From npm** ([cozy-harness](https://www.npmjs.com/package/cozy-harness)):
+
+```sh
+bun add -g cozy-harness      # or: npm i -g cozy-harness  (Bun must still be installed)
+cozy-harness setup           # connect Claude Code / Codex / Antigravity hooks
+cozy-harness                 # start the dashboard
+```
+
+Just trying it? `bunx cozy-harness` runs it without installing. For hooks, use the global install above so the hook path stays the same.
+
+**From source:**
+
 ```sh
 bun install
 bun run dev
 ```
 
-Open [http://127.0.0.1:4318](http://127.0.0.1:4318) (set `PORT=4320 bun run dev` if port `4318` is in use).
+Open [http://127.0.0.1:4318](http://127.0.0.1:4318) (set `PORT=4320 cozy-harness` or `PORT=4320 bun run dev` if port `4318` is in use).
 
 - **One-command hook setup & diagnostics:** run `bun run setup` (supports `--dry-run`, `--claude`, `--codex`, `--antigravity`) and `bun run doctor` to verify transcript sources, hooks, and server health.
 - **Keyboard shortcuts:** `T` cycle theme · `L` toggle nameplates · `B` toggle task board · `1`/`2`/`3` Hybrid/Live/Demo · `0` overview camera · `?` shortcuts help · `Esc` close.
@@ -28,7 +40,6 @@ Open [http://127.0.0.1:4318](http://127.0.0.1:4318) (set `PORT=4320 bun run dev`
 
 ### Other ways to run
 
-- **npm (from 0.5):** `bunx cozy-harness` starts the dashboard; `bunx cozy-harness setup` / `doctor` work the same as above. For hooks that keep working, install it once with `bun add -g cozy-harness` so the hook path stays put.
 - **Standalone binary:** `bun run compile` writes `dist/cozy-harness-<os>-<arch>/` — a `cozy-harness` executable (Bun runtime included, no install needed) with `public/` and `themes/` beside it. `cozy-harness setup` points hooks at that executable.
 - **macOS menu bar (beta):** `sh mac/build.sh` builds `dist/CozyHarness.app`. The menu bar shows `🍳 working · ❓ waiting`; click it for the diorama in a popover, right-click for "Open in Browser" and "Quit". It starts its own server if nothing is running on port 4318 and stops it on quit. The app is ad-hoc signed for local use, not notarized. See [mac/README.md](mac/README.md).
 
@@ -105,7 +116,19 @@ Cozy Harness는 Claude Code, Codex CLI, Antigravity CLI 등 AI 코딩 에이전�
 
 ### 빠른 시작
 
-[Bun](https://bun.sh/)을 설치한 뒤 프로젝트 디렉터리에서 실행하세요:
+[Bun](https://bun.sh/) `1.2` 이상과 WebGL이 되는 브라우저가 필요합니다.
+
+**npm으로 설치** ([cozy-harness](https://www.npmjs.com/package/cozy-harness)):
+
+```sh
+bun add -g cozy-harness      # 또는 npm i -g cozy-harness (Bun은 설치돼 있어야 합니다)
+cozy-harness setup           # Claude Code / Codex / Antigravity 훅 연결
+cozy-harness                 # 대시보드 실행
+```
+
+한번 써보기만 하려면 `bunx cozy-harness`로 설치 없이 실행할 수 있습니다. 훅을 연결할 때는 경로가 바뀌지 않도록 위의 전역 설치를 쓰세요.
+
+**소스에서 실행:**
 
 ```sh
 bun install
@@ -123,7 +146,6 @@ bun run dev
 
 ### 다른 실행 방법
 
-- **npm (0.5부터):** `bunx cozy-harness`로 바로 실행하고, `bunx cozy-harness setup` / `doctor`도 같습니다. 훅을 계속 쓰려면 `bun add -g cozy-harness`로 한 번 설치해 경로가 바뀌지 않게 하세요.
 - **단일 실행 파일:** `bun run compile`이 `dist/cozy-harness-<os>-<arch>/`에 `cozy-harness` 실행 파일(Bun 포함, 설치 불필요)과 옆에 `public/`·`themes/` 폴더를 만듭니다. `cozy-harness setup`은 훅을 이 실행 파일로 연결합니다.
 - **맥 상단바 (베타):** `sh mac/build.sh`로 `dist/CozyHarness.app`을 만듭니다. 상단바에 `🍳 진행 중 · ❓ 승인 대기`가 보이고, 누르면 팝오버로 디오라마가, 오른쪽 클릭하면 "브라우저로 열기"·"종료"가 나옵니다. 4318 포트에 서버가 없으면 직접 띄우고 종료할 때 함께 끕니다. 로컬용 임시 서명이며 공증은 하지 않았습니다. 자세한 내용은 [mac/README.md](mac/README.md).
 
