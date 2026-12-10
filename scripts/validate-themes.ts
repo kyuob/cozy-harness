@@ -1,18 +1,14 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
-import type { CuisineStationId, ThemePackManifest } from '../src/shared/types.ts';
+import type { ChefSpecies, CuisineStationId, ThemePackManifest } from '../src/shared/types.ts';
 
 const THEMES_DIR = resolve(join(import.meta.dir, '..', 'themes'));
 const REQUIRED_ZONES: CuisineStationId[] = ['korean', 'western', 'mexican', 'southeast', 'chinese', 'japanese', 'pass'];
+const REQUIRED_SPECIES: ChefSpecies[] = ['cat', 'fox', 'bunny', 'dog', 'bear', 'redpanda', 'otter'];
 const ALLOWED_ASSET_EXTS = new Set(['.webp', '.png', '.jpg', '.jpeg']);
 const MAX_THEME_BYTES = 8 * 1024 * 1024;
 
 let failed = false;
-
-function fail(themeId: string, msg: string): void {
-  console.error(`❌ [${themeId}] ${msg}`);
-  failed = true;
-}
 
 if (!existsSync(THEMES_DIR)) {
   console.error('❌ themes/ directory not found');
@@ -26,6 +22,13 @@ if (!dirs.length) {
 }
 
 for (const dir of dirs) {
+  let themeFailed = false;
+  const fail = (themeId: string, msg: string): void => {
+    console.error(`❌ [${themeId}] ${msg}`);
+    failed = true;
+    themeFailed = true;
+  };
+
   const base = resolve(THEMES_DIR, dir);
   const manifestPath = join(base, 'theme.json');
   if (!existsSync(manifestPath)) {
@@ -79,6 +82,12 @@ for (const dir of dirs) {
   for (const occ of manifest.occluders ?? []) {
     if (!occ.id || !occ.src) fail(dir, 'Occluder missing id or src');
     if (occ.depthY < 0 || occ.depthY > 1) fail(dir, `Occluder "${occ.id}" depthY out of 0..1 bounds`);
+    if (occ.rect) {
+      const [rx, ry, rw, rh] = occ.rect;
+      if (rx < 0 || ry < 0 || rw <= 0 || rh <= 0 || rx + rw > 1.001 || ry + rh > 1.001) {
+        fail(dir, `Occluder "${occ.id}" rect [${occ.rect.join(', ')}] out of 0..1 bounds`);
+      }
+    }
     totalBytes += checkAsset(occ.src, `occluders.${occ.id}`);
   }
 
@@ -189,11 +198,24 @@ for (const dir of dirs) {
     totalBytes += checkAsset(rig.head, `animatedCast.${sp}.head`);
     totalBytes += checkAsset(rig.arm, `animatedCast.${sp}.arm`);
   }
-  for (const [sp, sheet] of Object.entries(manifest.spriteSheets ?? {})) {
-    if (!sheet.cols || sheet.cols < 1 || !sheet.rows || sheet.rows < 1) {
-      fail(dir, `spriteSheets.${sp} must have cols >= 1 and rows >= 1`);
+  const sheetEntries = Object.entries(manifest.spriteSheets ?? {});
+  if (sheetEntries.length > 0) {
+    for (const reqSp of REQUIRED_SPECIES) {
+      if (!manifest.spriteSheets?.[reqSp]) {
+        fail(dir, `spriteSheets is missing required species "${reqSp}"`);
+      }
     }
-    totalBytes += checkAsset(sheet.src, `spriteSheets.${sp}`);
+    const countedFiles = new Set<string>();
+    for (const [sp, sheet] of sheetEntries) {
+      if (!sheet.cols || sheet.cols < 1 || !sheet.rows || sheet.rows < 1) {
+        fail(dir, `spriteSheets.${sp} must have cols >= 1 and rows >= 1`);
+      }
+      const sz = checkAsset(sheet.src, `spriteSheets.${sp}`);
+      if (!countedFiles.has(sheet.src)) {
+        countedFiles.add(sheet.src);
+        totalBytes += sz;
+      }
+    }
   }
   for (const [st, rel] of delivEntries) {
     totalBytes += checkAsset(rel, `deliverables.${st}`);
@@ -203,8 +225,13 @@ for (const dir of dirs) {
   }
   if (totalBytes > MAX_THEME_BYTES) {
     fail(dir, `Theme size ${(totalBytes / 1024 / 1024).toFixed(2)} MB exceeds 8 MB budget`);
+  }
+  if (themeFailed) {
+    console.error(`❌ [${dir}] failed validation (${(totalBytes / 1024).toFixed(0)} KB)`);
   } else {
-    console.log(`✅ [${dir}] valid (${(totalBytes / 1024).toFixed(0)} KB, ${Object.keys(manifest.cast ?? {}).length} cast, ${manifest.hubSlots?.length ?? 0} hub slots)`);
+    console.log(
+      `✅ [${dir}] valid (${(totalBytes / 1024).toFixed(0)} KB, ${sheetEntries.length} sheets, ${manifest.occluders?.length ?? 0} occluders, ${manifest.hubSlots?.length ?? 0} hub slots)`,
+    );
   }
 }
 

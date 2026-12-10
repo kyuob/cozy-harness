@@ -113,6 +113,13 @@ const scene = createDioramaScene($<HTMLCanvasElement>('kitchen-canvas'), {
     scene.focusDish(dishId);
     renderInspector();
   },
+  onMoveChef(themeId, slotKey, x, y) {
+    void safeFetch('/api/chef-positions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ themeId, slotKey, x, y }),
+    });
+  },
   onLabels(labels, dishLabels) {
     updateFloatingLabels(labels, dishLabels);
   },
@@ -518,13 +525,30 @@ function renderInspector(): void {
     : (lang === 'ko' ? '현재 대기/마무리 단계' : 'Standing by');
   $('insp-tool').textContent = chef.cwd ? `${toolLine} · ${chef.cwd}` : toolLine;
 
+  const chefEvNodes: HTMLElement[] = [];
   // Direct VS Code workspace jump for active agents with a real local cwd
   if (chef.cwd && (chef.cwd.startsWith('/') || /^[A-Za-z]:[\\/]/.test(chef.cwd))) {
     const normalizedPath = chef.cwd.replace(/\\/g, '/');
     const uri = `vscode://file/${encodeURI(normalizedPath.replace(/^\/+/, ''))}`;
     const link = el('a', undefined, lang === 'ko' ? '↗ VS Code에서 작업 폴더 열기' : '↗ Open Workspace in VS Code');
     link.href = uri;
-    evidenceEl.replaceChildren(link);
+    chefEvNodes.push(link);
+  }
+  const slotKey = `${chef.station}:${chef.spotIndex}`;
+  const hasCustomPos = Boolean(activeTheme && snapshot?.chefPositions?.[activeTheme.id]?.[slotKey]);
+  if (hasCustomPos && activeTheme) {
+    const themeId = activeTheme.id;
+    const resetBtn = el('button', 'glass-btn sm', lang === 'ko' ? '↺ 기본 위치로 복원' : '↺ Reset Position');
+    resetBtn.type = 'button';
+    resetBtn.onclick = async () => {
+      await safeFetch(`/api/chef-positions?themeId=${encodeURIComponent(themeId)}&slotKey=${encodeURIComponent(slotKey)}`, {
+        method: 'DELETE',
+      });
+    };
+    chefEvNodes.push(resetBtn);
+  }
+  if (chefEvNodes.length) {
+    evidenceEl.replaceChildren(...chefEvNodes);
     evidenceEl.classList.remove('hidden');
   }
   card.classList.remove('hidden');
@@ -532,6 +556,7 @@ function renderInspector(): void {
 
 function applySnapshot(next: KitchenSnapshot): void {
   snapshot = next;
+  if (next.chefPositions) scene.syncChefPositions(next.chefPositions);
   scene.syncChefs(next.chefs);
   scene.syncDishes(next.servedDishes);
   $('stat-chefs').textContent = lang === 'ko'
@@ -624,6 +649,7 @@ document.addEventListener('click', (e) => {
 function renderShortcutsModal(): void {
   $('shortcuts-title').textContent = lang === 'ko' ? '⌨️ 키보드 단축키' : '⌨️ Keyboard Shortcuts';
   const rows: Array<[string, string, string]> = [
+    ['드래그', '캐릭터 위치 이동 (자동 저장)', 'Drag chef to reposition (auto-saved)'],
     ['T', '다음 테마로 전환', 'Cycle theme'],
     ['L', '이름표 켜기 / 끄기', 'Toggle nameplates'],
     ['B', '주문표 열기 / 닫기', 'Toggle task board'],

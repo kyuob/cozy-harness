@@ -3,6 +3,7 @@ import {
   type ActivityState,
   type AgentChefSlot,
   type AgentProvider,
+  type ChefPositionMap,
   type ChefSpecies,
   type CookingAction,
   type CuisineStationId,
@@ -105,6 +106,7 @@ export class KitchenHarnessState {
   private readonly lastDishAt = new Map<string, number>();
   private readonly orders = new Map<string, OrderTicket>();
   private readonly servedDishes = new Map<string, ServedDish>();
+  private readonly chefPositions: ChefPositionMap = {};
   private readonly events: KitchenEventLog[] = [];
   private mode: HarnessMode = 'hybrid';
   private eventSeq = 0;
@@ -461,7 +463,45 @@ export class KitchenHarnessState {
     );
   }
 
-  hydrate(data: { orders: OrderTicket[]; servedDishes: ServedDish[] }): void {
+  setChefPosition(themeId: string, slotKey: string, x: number, y: number): boolean {
+    if (!/^[a-z0-9_-]{1,32}$/.test(themeId)) return false;
+    if (!/^(korean|western|mexican|southeast|chinese|japanese|pass):\d{1,2}$/.test(slotKey)) return false;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    const cx = Math.round(Math.min(0.97, Math.max(0.03, x)) * 10000) / 10000;
+    const cy = Math.round(Math.min(0.97, Math.max(0.03, y)) * 10000) / 10000;
+    if (!this.chefPositions[themeId]) this.chefPositions[themeId] = {};
+    this.chefPositions[themeId]![slotKey] = { x: cx, y: cy };
+    return true;
+  }
+
+  resetChefPositions(themeId?: string, slotKey?: string): boolean {
+    if (!themeId) {
+      const hadAny = Object.keys(this.chefPositions).length > 0;
+      for (const k of Object.keys(this.chefPositions)) delete this.chefPositions[k];
+      return hadAny;
+    }
+    const bucket = this.chefPositions[themeId];
+    if (!bucket) return false;
+    if (slotKey) {
+      if (!(slotKey in bucket)) return false;
+      delete bucket[slotKey];
+      if (Object.keys(bucket).length === 0) delete this.chefPositions[themeId];
+      return true;
+    }
+    delete this.chefPositions[themeId];
+    return true;
+  }
+
+  private cloneChefPositions(): ChefPositionMap {
+    const out: ChefPositionMap = {};
+    for (const [t, slots] of Object.entries(this.chefPositions)) {
+      out[t] = {};
+      for (const [k, pos] of Object.entries(slots)) out[t]![k] = { x: pos.x, y: pos.y };
+    }
+    return out;
+  }
+
+  hydrate(data: { orders: OrderTicket[]; servedDishes: ServedDish[]; chefPositions?: ChefPositionMap }): void {
     for (const o of data.orders) {
       if (o?.id && !this.orders.has(o.id)) {
         this.orders.set(o.id, o);
@@ -474,12 +514,20 @@ export class KitchenHarnessState {
         this.dishSeq = Math.max(this.dishSeq, extractTrailingSeq(d.id));
       }
     }
+    if (data.chefPositions) {
+      for (const [themeId, slots] of Object.entries(data.chefPositions)) {
+        for (const [slotKey, pos] of Object.entries(slots)) {
+          this.setChefPosition(themeId, slotKey, pos.x, pos.y);
+        }
+      }
+    }
   }
 
-  exportPersisted(): { orders: OrderTicket[]; servedDishes: ServedDish[] } {
+  exportPersisted(): { orders: OrderTicket[]; servedDishes: ServedDish[]; chefPositions: ChefPositionMap } {
     return {
       orders: [...this.orders.values()].filter((o) => !o.synthetic),
       servedDishes: [...this.servedDishes.values()].filter((d) => !d.synthetic),
+      chefPositions: this.cloneChefPositions(),
     };
   }
 
@@ -570,6 +618,7 @@ export class KitchenHarnessState {
       orders: visibleOrders,
       servedDishes: visibleDishes,
       events: visibleEvents,
+      chefPositions: this.cloneChefPositions(),
       stats: {
         activeCount: visible.length,
         cookingCount,

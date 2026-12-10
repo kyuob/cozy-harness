@@ -86,8 +86,9 @@ export interface ThemeZoneAnchor {
 
 export interface ThemeOccluder {
   id: string;
-  src: string; // full-canvas transparent WebP/PNG relative to theme dir
+  src: string; // transparent WebP/PNG relative to theme dir (full-canvas or cropped to rect)
   depthY: number; // normalized 0..1 floor baseline Y
+  rect?: [number, number, number, number]; // optional normalized [x, y, w, h] crop region
   depthLine?: Array<[number, number]>; // optional polyline for diagonal furniture
 }
 
@@ -174,6 +175,13 @@ export interface ServedDish {
   synthetic?: boolean;
 }
 
+export interface ChefPosition {
+  x: number; // normalized 0..1 across stage width
+  y: number; // normalized 0..1 across stage height (from top)
+}
+
+export type ChefPositionMap = Record<string, Record<string, ChefPosition>>;
+
 export interface KitchenSnapshot {
   mode: HarnessMode;
   now: number;
@@ -181,6 +189,7 @@ export interface KitchenSnapshot {
   orders: OrderTicket[];
   servedDishes: ServedDish[];
   events: KitchenEventLog[];
+  chefPositions?: ChefPositionMap;
   stats: {
     activeCount: number;
     cookingCount: number;

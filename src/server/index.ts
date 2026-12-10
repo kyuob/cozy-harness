@@ -116,6 +116,58 @@ function broadcast(): void {
   }
 }
 
+function isPidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function reclaimPortIfCozyHarness(port: number): void {
+  if (process.platform === 'win32') return;
+  try {
+    const res = Bun.spawnSync(['lsof', `-tiTCP:${port}`, '-sTCP:LISTEN'], { stdout: 'pipe', stderr: 'ignore' });
+    const pids = new TextDecoder()
+      .decode(res.stdout)
+      .split(/\s+/)
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
+    for (const pid of pids) {
+      const ps = Bun.spawnSync(['ps', '-p', String(pid), '-o', 'command='], { stdout: 'pipe', stderr: 'ignore' });
+      const cmd = new TextDecoder().decode(ps.stdout).trim();
+      // Only terminate previous Cozy Harness server instances, never unrelated apps
+      if (!cmd || (!cmd.includes('src/server/index.ts') && !cmd.includes('cozy-harness'))) continue;
+      try {
+        process.kill(pid, 'SIGTERM');
+      } catch {
+        continue;
+      }
+      const deadline = Date.now() + 450;
+      while (Date.now() < deadline && isPidAlive(pid)) {
+        Bun.sleepSync(40);
+      }
+      if (isPidAlive(pid)) {
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch {
+          // Already exited
+        }
+        const killDeadline = Date.now() + 250;
+        while (Date.now() < killDeadline && isPidAlive(pid)) {
+          Bun.sleepSync(30);
+        }
+      }
+      console.log(`♻️ Stopped previous Cozy Harness server (PID ${pid}) on port ${port}`);
+    }
+  } catch {
+    // Best-effort port reclaim; fall through to normal Bun.serve behavior.
+  }
+}
+
+reclaimPortIfCozyHarness(PORT);
+
 const watcher = new LocalSessionWatcher(state, persistAndBroadcast);
 const simulator = new DemoKitchenSimulator(state, broadcast);
 watcher.start();
@@ -264,6 +316,27 @@ const server = Bun.serve({
       return Response.json({ ok: removed });
     }
 
+    if (url.pathname === '/api/chef-positions' && req.method === 'POST') {
+      const parsed = await readJsonBody<{ themeId?: string; slotKey?: string; x?: number; y?: number }>(req);
+      if (!parsed.ok) return Response.json({ ok: false, error: parsed.error }, { status: parsed.status });
+      const { themeId, slotKey, x, y } = parsed.data;
+      if (typeof themeId !== 'string' || typeof slotKey !== 'string' || typeof x !== 'number' || typeof y !== 'number') {
+        return Response.json({ ok: false, error: 'themeId, slotKey, x, and y are required' }, { status: 400 });
+      }
+      const ok = state.setChefPosition(themeId, slotKey, x, y);
+      if (!ok) return Response.json({ ok: false, error: 'Invalid themeId, slotKey, or coordinates' }, { status: 400 });
+      persistAndBroadcast();
+      return Response.json({ ok: true });
+    }
+
+    if (url.pathname === '/api/chef-positions' && req.method === 'DELETE') {
+      const themeId = url.searchParams.get('themeId') ?? undefined;
+      const slotKey = url.searchParams.get('slotKey') ?? undefined;
+      const changed = state.resetChefPositions(themeId, slotKey);
+      if (changed) persistAndBroadcast();
+      return Response.json({ ok: true, changed });
+    }
+
     // Serve local theme pack image/json assets safely (strict allowlist: no JS/HTML/SVG!)
     if (url.pathname.startsWith('/themes/') && req.method === 'GET') {
       const relTheme = url.pathname.slice('/themes/'.length);
@@ -293,5 +366,14 @@ const server = Bun.serve({
     message() {},
   },
 });
+
+const shutdown = (): void => {
+  watcher.stop();
+  simulator.stop();
+  server.stop(true);
+  process.exit(0);
+};
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
 
 console.log(`🏡 Cozy Harness running at http://${HOST}:${server.port}`);

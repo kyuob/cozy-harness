@@ -1,4 +1,5 @@
-# Theme Pack Credits — Skyport International Terminal (`airport`)
+# Theme Pack Credits — Skyport Terminal (`airport`)
 
 - **License:** MIT
-- **Artwork Provenance:** Cozy miniature isometric airport terminal stage (`stage/bg.webp`) and transparent animal airport crew sprites (`cast/*.webp`) were generated via Codex built-in `image_gen`; pastel travel suitcases (`deliverables/*.webp`) were procedurally rendered via Python/Pillow.
+- **Stage (`stage/bg.webp`):** Empty 16:9 miniature isometric airport terminal stage generated via Gemini image generation specifically for `cozy-harness` and post-processed locally via `scripts/ingest-inbox.py`.
+- **Animated Sprite Sheets (`sheets/*.webp`):** Theme-native 2×2 animated animal staff sprite sheets (`cat`, `fox`, `bunny`, `bear`) generated via Gemini image generation and locally alpha-matted, foot-aligned, and padded with 14px gutters.

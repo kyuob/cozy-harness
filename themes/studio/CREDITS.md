@@ -1,4 +1,5 @@
-# Creative Studio HQ Theme Pack Credits
+# Theme Pack Credits — Creative Studio HQ (`studio`)
 
-- **License:** MIT (same as `cozy-harness`)
-- **Artwork Provenance:** Handcrafted-style miniature isometric Creative Studio HQ diorama (`stage/bg.webp`) was AI-generated for `cozy-harness` in Living Diorama mode.
+- **License:** MIT
+- **Stage (`stage/bg.webp`):** Empty 16:9 miniature isometric creative studio stage generated via Gemini image generation specifically for `cozy-harness` and post-processed locally via `scripts/ingest-inbox.py`.
+- **Animated Sprite Sheets (`sheets/*.webp`):** Theme-native 2×2 animated animal staff sprite sheets (`cat`, `fox`, `bunny`, `bear`) generated via Gemini image generation and locally alpha-matted, foot-aligned, and padded with 14px gutters.

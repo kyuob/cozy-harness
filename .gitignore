@@ -5,3 +5,4 @@ public/
 .env
 .env.*
 .cozy-harness/
+_inbox/

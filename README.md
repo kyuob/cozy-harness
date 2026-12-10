@@ -28,11 +28,21 @@ Open [http://127.0.0.1:4318](http://127.0.0.1:4318) (set `PORT=4320 bun run dev`
 
 ### Five built-in Living Diorama theme packs
 
-**Sunlit Atrium Buffet** (default) · **Co-Working Loft** · **Skyport Terminal** · **Creative Studio HQ** · **Botanical Library**
+Switch themes live from the theme menu to swap the entire **Living Diorama** — handcrafted artwork, animated animal specialists, rising steam wisps, and central hub deliverables — without editing code. Supports up to **15 concurrent agent workstations** (12 department stations + 3 central hub stations) per theme.
 
-![Cozy Harness 4 additional Living Diorama themes: Co-Working Loft, Skyport Terminal, Creative Studio HQ, Botanical Library](docs/themes-gallery.jpg)
+- **Sunlit Atrium Buffet** (default) — shown in the top banner above
 
-Switch themes live from the top bar to swap the entire **Living Diorama** — handcrafted artwork with seated animal specialists, live workstation glow & sparkle animations, rising steam wisps, and central hub deliverables — without editing code. Supports up to **15 concurrent agent workstations** (12 department stations + 3 central hub stations) per theme.
+#### Co-Working Loft
+![Cozy Harness — Co-Working Loft 2.5D diorama](docs/theme-coworking.jpg)
+
+#### Skyport Terminal
+![Cozy Harness — Skyport Terminal 2.5D diorama](docs/theme-airport.jpg)
+
+#### Creative Studio HQ
+![Cozy Harness — Creative Studio HQ 2.5D diorama](docs/theme-studio.jpg)
+
+#### Botanical Library
+![Cozy Harness — Botanical Library 2.5D diorama](docs/theme-library.jpg)
 
 ### Orders → Active Work → Central Hub Deliverables
 
@@ -88,9 +98,21 @@ bun run dev
 
 ### 기본 제공 리빙 디오라마 테마 팩 5종
 
-**선릿 아트리움 뷔페**(기본값) · **오픈 공용 오피스** · **스카이포트 공항** · **크리에이티브 회사** · **보태니컬 도서관**
+코드 수정 없이 테마 메뉴에서 즉시 전환할 수 있으며, **리빙 디오라마**(애니메이션 동물 스태프·김·중앙 완료 결과물)가 통째로 바뀝니다. 테마당 최대 **15개 에이전트 워크스테이션 슬롯**(부서 12자리 + 중앙 허브 3자리)을 지원합니다.
 
-코드 수정 없이 상단 테마 바에서 즉시 전환할 수 있으며, 원화 속 고정 역할 스태프가 각자 자리에서 일하는 **리빙 디오라마**(실시간 작업등 글로우·반짝임 파티클·김·중앙 완료 결과물)가 통째로 바뀝니다. 테마당 최대 **15개 에이전트 워크스테이션 슬롯**(부서 12자리 + 중앙 허브 3자리)을 지원합니다.
+- **선릿 아트리움 뷔페**(기본값) — 상단 대표 배너 참고
+
+#### 오픈 공용 오피스 (Co-Working Loft)
+![Cozy Harness — 오픈 공용 오피스 2.5D 디오라마](docs/theme-coworking.jpg)
+
+#### 스카이포트 공항 (Skyport Terminal)
+![Cozy Harness — 스카이포트 공항 2.5D 디오라마](docs/theme-airport.jpg)
+
+#### 크리에이티브 회사 (Creative Studio HQ)
+![Cozy Harness — 크리에이티브 회사 2.5D 디오라마](docs/theme-studio.jpg)
+
+#### 보태니컬 도서관 (Botanical Library)
+![Cozy Harness — 보태니컬 도서관 2.5D 디오라마](docs/theme-library.jpg)
 
 ### 주문 → 진행 중 → 중앙 허브 완료 결과물
 

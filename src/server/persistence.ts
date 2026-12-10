@@ -1,25 +1,52 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
-import type { OrderTicket, ServedDish } from '../shared/types.ts';
+import type { ChefPositionMap, OrderTicket, ServedDish } from '../shared/types.ts';
 
 export interface PersistedKitchenData {
   version: 1;
   savedAt: number;
   orders: OrderTicket[];
   servedDishes: ServedDish[];
+  chefPositions?: ChefPositionMap;
 }
 
 const MAX_PERSISTED_ITEMS = 50;
+const THEME_ID_RE = /^[a-z0-9_-]{1,32}$/;
+const SLOT_KEY_RE = /^(korean|western|mexican|southeast|chinese|japanese|pass):\d{1,2}$/;
 let lastSavedSignature = '';
+
+function sanitizeChefPositions(raw: unknown): ChefPositionMap {
+  const out: ChefPositionMap = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [themeId, slots] of Object.entries(raw as Record<string, unknown>)) {
+    if (!THEME_ID_RE.test(themeId) || !slots || typeof slots !== 'object') continue;
+    const cleanSlots: Record<string, { x: number; y: number }> = {};
+    for (const [slotKey, pos] of Object.entries(slots as Record<string, unknown>)) {
+      if (!SLOT_KEY_RE.test(slotKey) || !pos || typeof pos !== 'object') continue;
+      const p = pos as { x?: unknown; y?: unknown };
+      if (typeof p.x !== 'number' || typeof p.y !== 'number' || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+      cleanSlots[slotKey] = {
+        x: Math.round(Math.min(0.97, Math.max(0.03, p.x)) * 10000) / 10000,
+        y: Math.round(Math.min(0.97, Math.max(0.03, p.y)) * 10000) / 10000,
+      };
+    }
+    if (Object.keys(cleanSlots).length > 0) out[themeId] = cleanSlots;
+  }
+  return out;
+}
 
 export function defaultStatePath(): string {
   return process.env.COZY_HARNESS_STATE_PATH ?? join(homedir(), '.cozy-harness', 'state.json');
 }
 
-export function loadPersistedState(filePath = defaultStatePath()): { orders: OrderTicket[]; servedDishes: ServedDish[] } {
+export function loadPersistedState(filePath = defaultStatePath()): {
+  orders: OrderTicket[];
+  servedDishes: ServedDish[];
+  chefPositions: ChefPositionMap;
+} {
   if (!filePath || filePath === ':memory:' || !existsSync(filePath)) {
-    return { orders: [], servedDishes: [] };
+    return { orders: [], servedDishes: [], chefPositions: {} };
   }
   try {
     const raw = readFileSync(filePath, 'utf8');
@@ -30,21 +57,23 @@ export function loadPersistedState(filePath = defaultStatePath()): { orders: Ord
     const servedDishes = Array.isArray(parsed.servedDishes)
       ? parsed.servedDishes.filter((d) => !d?.synthetic).slice(-MAX_PERSISTED_ITEMS)
       : [];
-    return { orders, servedDishes };
+    const chefPositions = sanitizeChefPositions(parsed.chefPositions);
+    return { orders, servedDishes, chefPositions };
   } catch {
-    return { orders: [], servedDishes: [] };
+    return { orders: [], servedDishes: [], chefPositions: {} };
   }
 }
 
 export function savePersistedState(
-  data: { orders: OrderTicket[]; servedDishes: ServedDish[] },
+  data: { orders: OrderTicket[]; servedDishes: ServedDish[]; chefPositions?: ChefPositionMap },
   filePath = defaultStatePath(),
 ): void {
   if (!filePath || filePath === ':memory:') return;
   try {
     const orders = data.orders.filter((o) => !o.synthetic).slice(-MAX_PERSISTED_ITEMS);
     const servedDishes = data.servedDishes.filter((d) => !d.synthetic).slice(-MAX_PERSISTED_ITEMS);
-    const signature = JSON.stringify({ filePath, orders, servedDishes });
+    const chefPositions = sanitizeChefPositions(data.chefPositions);
+    const signature = JSON.stringify({ filePath, orders, servedDishes, chefPositions });
     if (signature === lastSavedSignature) return;
 
     mkdirSync(dirname(filePath), { recursive: true, mode: 0o700 });
@@ -53,6 +82,7 @@ export function savePersistedState(
       savedAt: Date.now(),
       orders,
       servedDishes,
+      chefPositions,
     };
     const tmp = `${filePath}.tmp`;
     writeFileSync(tmp, JSON.stringify(payload, null, 2), { encoding: 'utf8', mode: 0o600 });
