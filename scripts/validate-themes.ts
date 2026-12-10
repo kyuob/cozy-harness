@@ -5,6 +5,7 @@ import type { ChefSpecies, CuisineStationId, ThemePackManifest } from '../src/sh
 const THEMES_DIR = resolve(join(import.meta.dir, '..', 'themes'));
 const REQUIRED_ZONES: CuisineStationId[] = ['korean', 'western', 'mexican', 'southeast', 'chinese', 'japanese', 'pass'];
 const REQUIRED_SPECIES: ChefSpecies[] = ['cat', 'fox', 'bunny', 'dog', 'bear', 'redpanda', 'otter'];
+const SHEET_STATES = new Set(['idle', 'thinking', 'working', 'requires_action', 'delegating', 'done', 'error']);
 const ALLOWED_ASSET_EXTS = new Set(['.webp', '.png', '.jpg', '.jpeg']);
 const MAX_THEME_BYTES = 8 * 1024 * 1024;
 
@@ -103,6 +104,10 @@ for (const dir of dirs) {
     return inside;
   };
 
+  (manifest.walkable ?? []).forEach((poly, i) => {
+    if (!Array.isArray(poly) || poly.length < 3) fail(dir, `walkable[${i}] must have at least 3 vertices`);
+    else if (poly.some(([x, y]) => x < 0 || x > 1 || y < 0 || y > 1)) fail(dir, `walkable[${i}] has a vertex outside 0..1`);
+  });
   for (const col of manifest.colliders ?? []) {
     if (!col.id || !col.poly || col.poly.length < 3) {
       fail(dir, `Collider "${col.id ?? '?'}" must have at least 3 vertices`);
@@ -164,6 +169,10 @@ for (const dir of dirs) {
           fail(dir, `Anchor (${a.x}, ${a.y}) in zone "${z}" sits inside collider "${col.id}"`);
         }
       }
+      const floors = manifest.walkable ?? [];
+      if (floors.length && !floors.some((poly) => poly.length >= 3 && pointInPoly(a.x, a.y, poly))) {
+        fail(dir, `Anchor (${a.x}, ${a.y}) in zone "${z}" is outside every walkable floor polygon`);
+      }
       allAnchors.push({ zone: z, idx, x: a.x, y: a.y });
     });
   }
@@ -193,10 +202,8 @@ for (const dir of dirs) {
   for (const [sp, rel] of castEntries) {
     totalBytes += checkAsset(rel, `cast.${sp}`);
   }
-  for (const [sp, rig] of Object.entries(manifest.animatedCast ?? {})) {
-    totalBytes += checkAsset(rig.body, `animatedCast.${sp}.body`);
-    totalBytes += checkAsset(rig.head, `animatedCast.${sp}.head`);
-    totalBytes += checkAsset(rig.arm, `animatedCast.${sp}.arm`);
+  if ('animatedCast' in (manifest as object)) {
+    fail(dir, 'animatedCast (3-part rig) was removed in v0.5; use spriteSheets 2x2 sheets instead');
   }
   const sheetEntries = Object.entries(manifest.spriteSheets ?? {});
   if (sheetEntries.length > 0) {
@@ -214,6 +221,20 @@ for (const dir of dirs) {
       if (!countedFiles.has(sheet.src)) {
         countedFiles.add(sheet.src);
         totalBytes += sz;
+      }
+      for (const [st, variant] of Object.entries(sheet.states ?? {})) {
+        if (!variant) continue;
+        if (!SHEET_STATES.has(st)) {
+          fail(dir, `spriteSheets.${sp}.states.${st} is not a known activity state (${[...SHEET_STATES].join(', ')})`);
+        }
+        if (!variant.cols || variant.cols < 1 || !variant.rows || variant.rows < 1) {
+          fail(dir, `spriteSheets.${sp}.states.${st} must have cols >= 1 and rows >= 1`);
+        }
+        const vsz = checkAsset(variant.src, `spriteSheets.${sp}.states.${st}`);
+        if (!countedFiles.has(variant.src)) {
+          countedFiles.add(variant.src);
+          totalBytes += vsz;
+        }
       }
     }
   }

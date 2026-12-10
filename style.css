@@ -487,3 +487,26 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
 @media (prefers-reduced-motion: reduce) {
   .chef-pill.st-alert { animation: none; }
 }
+
+.theme-menu .theme-menu-reset {
+  margin-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0 0 9px 9px;
+  font-size: 0.74rem;
+  opacity: 0.85;
+}
+
+.theme-menu .theme-menu-reset:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.theme-menu .theme-menu-reset:disabled:hover {
+  background: transparent;
+}
+
+/* Compact view for the macOS menu bar popover (?compact=1) */
+body.compact .topbar,
+body.compact #station-bar,
+body.compact #kitchen-drawer {
+  display: none !important;
+}

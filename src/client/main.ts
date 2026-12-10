@@ -9,6 +9,8 @@ import {
   type ThemePackManifest,
 } from '../shared/types.ts';
 import { createDioramaScene, type LabelProjection } from './diorama-scene.ts';
+import { currentCustomPosition } from '../shared/positions.ts';
+import { alertActions, nextAlertMode, parseAlertMode, type AlertMode } from '../shared/alerts.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -23,6 +25,8 @@ let themeMenuOpen = false;
 let helpOpen = false;
 let showLabels = false;
 let prevWaitingCount = 0;
+let alertMode: AlertMode = 'sound';
+try { alertMode = parseAlertMode(localStorage.getItem('cozy_harness_alerts')); } catch {}
 
 const labelEls = new Map<string, { el: HTMLButtonElement; ico: HTMLSpanElement; name: HTMLSpanElement; key: string }>();
 const dishLabelEls = new Map<string, { el: HTMLButtonElement; ico: HTMLSpanElement; name: HTMLSpanElement; key: string }>();
@@ -100,6 +104,51 @@ function playAlertChime(): void {
   } catch {}
 }
 
+function notificationPermission(): 'granted' | 'denied' | 'default' | 'unsupported' {
+  return 'Notification' in window ? Notification.permission : 'unsupported';
+}
+
+function showApprovalNotification(waiting: number): void {
+  try {
+    const n = new Notification('COZY HARNESS', {
+      body: lang === 'ko' ? `❓ 승인 대기 ${waiting}건` : `❓ ${waiting} waiting for approval`,
+      tag: 'cozy-harness-approval',
+    });
+    n.onclick = () => {
+      window.focus();
+      n.close();
+    };
+  } catch {}
+}
+
+function renderAlertButton(): void {
+  const btn = $('btn-alerts');
+  const label: Record<AlertMode, [string, string]> = {
+    sound: ['🔔 소리', '🔔 Sound'],
+    'sound+notify': ['🔔 소리+알림', '🔔 Sound+Notify'],
+    off: ['🔕 끔', '🔕 Muted'],
+  };
+  btn.textContent = label[alertMode][lang === 'ko' ? 0 : 1];
+  btn.classList.toggle('active', alertMode !== 'off');
+  btn.title = lang === 'ko'
+    ? '승인 대기 알림: 소리 → 소리+데스크톱 알림(탭이 뒤에 있을 때) → 끔'
+    : 'Approval alerts: sound → sound + desktop notification (when the tab is in the background) → off';
+}
+
+async function cycleAlertMode(): Promise<void> {
+  let next = nextAlertMode(alertMode);
+  if (next === 'sound+notify') {
+    if (notificationPermission() === 'default') {
+      try { await Notification.requestPermission(); } catch {}
+    }
+    // Without permission desktop notifications cannot work, so skip straight to the next mode.
+    if (notificationPermission() !== 'granted') next = nextAlertMode(next);
+  }
+  alertMode = next;
+  try { localStorage.setItem('cozy_harness_alerts', alertMode); } catch {}
+  renderAlertButton();
+}
+
 const scene = createDioramaScene($<HTMLCanvasElement>('kitchen-canvas'), {
   onSelectChef(chefId) {
     selectedDishId = null;
@@ -113,11 +162,11 @@ const scene = createDioramaScene($<HTMLCanvasElement>('kitchen-canvas'), {
     scene.focusDish(dishId);
     renderInspector();
   },
-  onMoveChef(themeId, slotKey, x, y) {
+  onMoveChef(themeId, slotKey, x, y, rev) {
     void safeFetch('/api/chef-positions', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ themeId, slotKey, x, y }),
+      body: JSON.stringify({ themeId, slotKey, x, y, rev }),
     });
   },
   onLabels(labels, dishLabels) {
@@ -154,6 +203,7 @@ function setBoardTab(tab: 'orders' | 'cooking' | 'served'): void {
 
 function setThemeMenuOpen(open: boolean): void {
   themeMenuOpen = open;
+  if (open) renderThemeBar();
   $('theme-bar').classList.toggle('hidden', !open);
   $('btn-theme-toggle').setAttribute('aria-expanded', String(open));
 }
@@ -181,6 +231,23 @@ function renderThemeBar(): void {
     };
     return btn;
   }));
+  if (activeTheme) {
+    const themeId = activeTheme.id;
+    const saved = Object.keys(snapshot?.chefPositions?.[themeId] ?? {}).length;
+    const reset = el(
+      'button',
+      'theme-menu-reset',
+      lang === 'ko' ? `↺ 이 테마 캐릭터 위치 초기화${saved ? ` (${saved})` : ''}` : `↺ Reset character positions${saved ? ` (${saved})` : ''}`,
+    );
+    reset.type = 'button';
+    reset.role = 'menuitem';
+    reset.disabled = saved === 0;
+    reset.onclick = async () => {
+      await safeFetch(`/api/chef-positions?themeId=${encodeURIComponent(themeId)}`, { method: 'DELETE' });
+      setThemeMenuOpen(false);
+    };
+    bar.append(reset);
+  }
 }
 
 function getServedHintText(): string {
@@ -535,7 +602,7 @@ function renderInspector(): void {
     chefEvNodes.push(link);
   }
   const slotKey = `${chef.station}:${chef.spotIndex}`;
-  const hasCustomPos = Boolean(activeTheme && snapshot?.chefPositions?.[activeTheme.id]?.[slotKey]);
+  const hasCustomPos = Boolean(activeTheme && snapshot?.chefPositions && currentCustomPosition(activeTheme, snapshot.chefPositions, slotKey));
   if (hasCustomPos && activeTheme) {
     const themeId = activeTheme.id;
     const resetBtn = el('button', 'glass-btn sm', lang === 'ko' ? '↺ 기본 위치로 복원' : '↺ Reset Position');
@@ -567,9 +634,9 @@ function applySnapshot(next: KitchenSnapshot): void {
   const liveWaitingCount = next.chefs.filter((c) => !c.synthetic && c.state === 'requires_action').length;
   const baseTitle = 'COZY HARNESS';
   document.title = liveWaitingCount > 0 ? `(❓ ${liveWaitingCount}) ${baseTitle}` : baseTitle;
-  if (liveWaitingCount > prevWaitingCount) {
-    playAlertChime();
-  }
+  const actions = alertActions(alertMode, prevWaitingCount, liveWaitingCount, document.hidden, notificationPermission());
+  if (actions.chime) playAlertChime();
+  if (actions.notify) showApprovalNotification(liveWaitingCount);
   prevWaitingCount = liveWaitingCount;
 
   document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((btn) => {
@@ -739,6 +806,11 @@ $('btn-toggle-labels').onclick = () => {
   $('btn-toggle-labels').classList.toggle('active', showLabels);
 };
 
+$('btn-alerts').onclick = () => {
+  void cycleAlertMode();
+};
+renderAlertButton();
+
 $('btn-toggle-drawer').onclick = () => {
   drawerOpen = !drawerOpen;
   $('kitchen-drawer').classList.toggle('hidden', !drawerOpen);
@@ -757,6 +829,7 @@ $('btn-lang').onclick = () => {
   $('btn-lang').textContent = lang.toUpperCase();
   $('btn-toggle-labels').textContent = lang === 'ko' ? '🏷️ 이름표' : '🏷️ Labels';
   $('btn-toggle-drawer').textContent = lang === 'ko' ? '📋 주문표' : '📋 Tasks';
+  renderAlertButton();
   $('served-hint').textContent = getServedHintText();
   $('btn-ack-all').textContent = lang === 'ko' ? '✨ 모두 확인' : '✨ Ack All';
   $('hdr-demo-actions').textContent = lang === 'ko' ? '⚡ 데모 이벤트 테스트' : '⚡ Demo Event Trigger';
@@ -769,6 +842,9 @@ $('btn-lang').onclick = () => {
 };
 
 setBoardTab('served');
+
+// ?compact=1 (used by the macOS menu bar popover): diorama only, no header or station bar.
+if (new URLSearchParams(location.search).get('compact') === '1') document.body.classList.add('compact');
 
 async function bootstrap(): Promise<void> {
   const res = await safeFetch('/api/themes');

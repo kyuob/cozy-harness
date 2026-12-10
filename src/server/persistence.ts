@@ -14,6 +14,7 @@ export interface PersistedKitchenData {
 const MAX_PERSISTED_ITEMS = 50;
 const THEME_ID_RE = /^[a-z0-9_-]{1,32}$/;
 const SLOT_KEY_RE = /^(korean|western|mexican|southeast|chinese|japanese|pass):\d{1,2}$/;
+const REV_RE = /^[a-f0-9]{8,40}$/;
 let lastSavedSignature = '';
 
 function sanitizeChefPositions(raw: unknown): ChefPositionMap {
@@ -21,14 +22,15 @@ function sanitizeChefPositions(raw: unknown): ChefPositionMap {
   if (!raw || typeof raw !== 'object') return out;
   for (const [themeId, slots] of Object.entries(raw as Record<string, unknown>)) {
     if (!THEME_ID_RE.test(themeId) || !slots || typeof slots !== 'object') continue;
-    const cleanSlots: Record<string, { x: number; y: number }> = {};
+    const cleanSlots: Record<string, { x: number; y: number; rev?: string }> = {};
     for (const [slotKey, pos] of Object.entries(slots as Record<string, unknown>)) {
       if (!SLOT_KEY_RE.test(slotKey) || !pos || typeof pos !== 'object') continue;
-      const p = pos as { x?: unknown; y?: unknown };
+      const p = pos as { x?: unknown; y?: unknown; rev?: unknown };
       if (typeof p.x !== 'number' || typeof p.y !== 'number' || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
       cleanSlots[slotKey] = {
         x: Math.round(Math.min(0.97, Math.max(0.03, p.x)) * 10000) / 10000,
         y: Math.round(Math.min(0.97, Math.max(0.03, p.y)) * 10000) / 10000,
+        ...(typeof p.rev === 'string' && REV_RE.test(p.rev) ? { rev: p.rev } : {}),
       };
     }
     if (Object.keys(cleanSlots).length > 0) out[themeId] = cleanSlots;

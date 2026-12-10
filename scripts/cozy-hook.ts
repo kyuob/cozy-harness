@@ -48,9 +48,9 @@ function watchedSessionId(input: Record<string, unknown>, provider?: AgentProvid
   }
 }
 
-async function sendHook(): Promise<void> {
+async function sendHook(args: string[]): Promise<void> {
   const { values } = parseArgs({
-    args: Bun.argv.slice(2),
+    args,
     options: {
       session: { type: 'string' },
       provider: { type: 'string' },
@@ -88,10 +88,14 @@ async function sendHook(): Promise<void> {
   });
 }
 
-try {
-  await sendHook();
-} catch {
-  // Hook delivery is best effort.
-} finally {
+/** Read one hook event from stdin + flags and post it to the dashboard. Always exits 0 so agents never block. */
+export async function runHook(args: string[] = Bun.argv.slice(2)): Promise<never> {
+  try {
+    await sendHook(args);
+  } catch {
+    // Hook delivery is best effort.
+  }
   process.exit(0);
 }
+
+if (import.meta.main) await runHook();

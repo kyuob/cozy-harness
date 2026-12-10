@@ -463,14 +463,15 @@ export class KitchenHarnessState {
     );
   }
 
-  setChefPosition(themeId: string, slotKey: string, x: number, y: number): boolean {
+  setChefPosition(themeId: string, slotKey: string, x: number, y: number, rev?: string): boolean {
     if (!/^[a-z0-9_-]{1,32}$/.test(themeId)) return false;
     if (!/^(korean|western|mexican|southeast|chinese|japanese|pass):\d{1,2}$/.test(slotKey)) return false;
     if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    if (rev !== undefined && !/^[a-f0-9]{8,40}$/.test(rev)) return false;
     const cx = Math.round(Math.min(0.97, Math.max(0.03, x)) * 10000) / 10000;
     const cy = Math.round(Math.min(0.97, Math.max(0.03, y)) * 10000) / 10000;
     if (!this.chefPositions[themeId]) this.chefPositions[themeId] = {};
-    this.chefPositions[themeId]![slotKey] = { x: cx, y: cy };
+    this.chefPositions[themeId]![slotKey] = rev ? { x: cx, y: cy, rev } : { x: cx, y: cy };
     return true;
   }
 
@@ -496,7 +497,7 @@ export class KitchenHarnessState {
     const out: ChefPositionMap = {};
     for (const [t, slots] of Object.entries(this.chefPositions)) {
       out[t] = {};
-      for (const [k, pos] of Object.entries(slots)) out[t]![k] = { x: pos.x, y: pos.y };
+      for (const [k, pos] of Object.entries(slots)) out[t]![k] = pos.rev ? { x: pos.x, y: pos.y, rev: pos.rev } : { x: pos.x, y: pos.y };
     }
     return out;
   }

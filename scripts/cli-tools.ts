@@ -2,9 +2,15 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileS
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { defaultStatePath } from '../src/server/persistence.ts';
+import { IS_COMPILED, ROOT_DIR } from '../src/server/paths.ts';
 
-const ROOT_DIR = resolve(join(import.meta.dir, '..'));
-const HOOK_SCRIPT = resolve(join(ROOT_DIR, 'scripts', 'cozy-hook.ts'));
+// Source/npm installs run the hook script with bun; the compiled binary calls itself with `hook`.
+const HOOK_SCRIPT = IS_COMPILED ? process.execPath : resolve(join(ROOT_DIR, 'scripts', 'cozy-hook.ts'));
+
+/** Command prefix for a hook: `bun "<script>.ts"` or `"<binary>" hook`. */
+export function hookPrefix(hookScript: string): string {
+  return hookScript.endsWith('.ts') ? `bun "${hookScript}"` : `"${hookScript}" hook`;
+}
 
 function getHome(): string {
   return process.env.COZY_TEST_HOME || homedir();
@@ -23,7 +29,8 @@ function readJsonSafe(filePath: string): Record<string, unknown> {
 }
 
 function containsCozyHook(obj: unknown): boolean {
-  return JSON.stringify(obj ?? {}).includes('cozy-hook.ts');
+  const text = JSON.stringify(obj ?? {});
+  return text.includes('cozy-hook.ts') || text.includes('\\" hook --provider');
 }
 
 export function mergeClaudeHooks(existing: Record<string, unknown>, hookScript = HOOK_SCRIPT): {
@@ -31,7 +38,7 @@ export function mergeClaudeHooks(existing: Record<string, unknown>, hookScript =
   next: Record<string, unknown>;
 } {
   if (containsCozyHook(existing)) return { changed: false, next: existing };
-  const cmd = `bun "${hookScript}" --provider claude`;
+  const cmd = `${hookPrefix(hookScript)} --provider claude`;
   const hooks = (existing.hooks && typeof existing.hooks === 'object' && !Array.isArray(existing.hooks))
     ? { ...(existing.hooks as Record<string, unknown>) }
     : {};
@@ -57,7 +64,7 @@ export function mergeCodexHooks(existing: Record<string, unknown>, hookScript = 
   next: Record<string, unknown>;
 } {
   if (containsCozyHook(existing)) return { changed: false, next: existing };
-  const cmd = `bun "${hookScript}" --provider codex`;
+  const cmd = `${hookPrefix(hookScript)} --provider codex`;
   const hooks = (existing.hooks && typeof existing.hooks === 'object' && !Array.isArray(existing.hooks))
     ? { ...(existing.hooks as Record<string, unknown>) }
     : {};
@@ -80,7 +87,7 @@ export function mergeAntigravityHooks(existing: Record<string, unknown>, hookScr
 } {
   if (containsCozyHook(existing)) return { changed: false, next: existing };
   const wrap = (reply: string) =>
-    `payload=$(cat); (printf '%s' "$payload" | bun "${hookScript}" --provider antigravity) </dev/null >/dev/null 2>&1 & printf '%s\\n' '${reply}'`;
+    `payload=$(cat); (printf '%s' "$payload" | ${hookPrefix(hookScript)} --provider antigravity) </dev/null >/dev/null 2>&1 & printf '%s\\n' '${reply}'`;
   return {
     changed: true,
     next: {
@@ -106,7 +113,7 @@ function writeWithBackup(filePath: string, data: Record<string, unknown>, dryRun
   writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
 }
 
-async function runDoctor(): Promise<void> {
+export async function runDoctor(): Promise<void> {
   const home = getHome();
   console.log('🩺 Cozy Harness Doctor\n');
   console.log(`✅ Bun runtime: v${Bun.version}`);
@@ -159,7 +166,7 @@ async function runDoctor(): Promise<void> {
   }
 }
 
-function runSetup(args: string[]): void {
+export function runSetup(args: string[]): void {
   const home = getHome();
   const dryRun = args.includes('--dry-run');
   const wantClaude = args.includes('--claude');

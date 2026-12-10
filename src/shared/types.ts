@@ -102,17 +102,16 @@ export interface ThemeCollider {
   poly: Array<[number, number]>; // closed 2D polygon in normalized 0..1 stage coords (furniture/wall footprint)
 }
 
-export interface AnimatedCastRig {
-  body: string;
-  head: string;
-  arm: string;
-}
-
-export interface SpriteSheetSpec {
+export interface SpriteSheetFrames {
   src: string;
   cols: number;
   rows: number;
   fps?: number;
+}
+
+export interface SpriteSheetSpec extends SpriteSheetFrames {
+  /** Optional per-state sheets (e.g. thinking, requires_action, done). Missing states fall back to the base sheet. */
+  states?: Partial<Record<ActivityState, SpriteSheetFrames>>;
 }
 
 export interface ThemePackManifest {
@@ -123,6 +122,7 @@ export interface ThemePackManifest {
   brandTitle: string;
   servedHint: { ko: string; en: string };
   backgroundHex: string;
+  revision?: string; // computed by the server from theme.json + stage bg contents (not authored)
   stage: {
     bg: string;
     aspect: number; // width / height, e.g. 16/9
@@ -131,6 +131,7 @@ export interface ThemePackManifest {
   };
   occluders?: ThemeOccluder[];
   colliders?: ThemeCollider[];
+  walkable?: Array<Array<[number, number]>>; // open-floor polygons (normalized); drag drops snap into floor minus colliders
   hubDepthY?: number; // baseline Y of central table so deliverables sort above table but behind foreground actors
   walkGraph?: ThemeWalkGraph;
   zones: Record<CuisineStationId, {
@@ -140,7 +141,6 @@ export interface ThemePackManifest {
   }>;
   hubSlots: Array<{ x: number; y: number; scale?: number }>;
   cast: Record<string, string>; // species -> relative sprite path
-  animatedCast?: Record<string, AnimatedCastRig>; // optional Live2D-style 3-part rig (body + head + arm)
   spriteSheets?: Record<string, SpriteSheetSpec>; // optional whole-body multi-frame sprite sheets (e.g. 2x2 cooking loops)
   deliverables: Record<string, string>; // stationId -> relative sprite path
 }
@@ -178,6 +178,7 @@ export interface ServedDish {
 export interface ChefPosition {
   x: number; // normalized 0..1 across stage width
   y: number; // normalized 0..1 across stage height (from top)
+  rev?: string; // theme revision at save time; a mismatch means the art/anchors changed and the position is stale
 }
 
 export type ChefPositionMap = Record<string, Record<string, ChefPosition>>;

@@ -1,5 +1,18 @@
 import * as THREE from 'three';
-import type { AgentChefSlot, ChefPositionMap, CuisineStationId, ServedDish, ThemePackManifest } from '../shared/types.ts';
+import type { AgentChefSlot, ChefPositionMap, CuisineStationId, ServedDish, SpriteSheetSpec, ThemePackManifest } from '../shared/types.ts';
+import { currentCustomPosition, snapToStandable } from '../shared/positions.ts';
+import { advanceSheetClock, resolveSheetVariant, sheetFrameOffset, type ResolvedSheet } from '../shared/sheets.ts';
+import {
+  STAGE_H,
+  STAGE_W,
+  normToStage,
+  normYToOrder,
+  pointInPoly,
+  pushOutOfPoly,
+  resolveMobility,
+  stageToNorm,
+  type MobilityProfile,
+} from './stage-geometry.ts';
 
 export interface LabelProjection {
   id: string;
@@ -19,57 +32,6 @@ export interface DioramaSceneController {
   dispose(): void;
 }
 
-const STAGE_W = 16;
-const STAGE_H = 9;
-
-function normToStage(nx: number, ny: number): [number, number] {
-  return [(nx - 0.5) * STAGE_W, (0.5 - ny) * STAGE_H];
-}
-
-function stageToNorm(sx: number, sy: number): [number, number] {
-  return [sx / STAGE_W + 0.5, 0.5 - sy / STAGE_H];
-}
-
-function normYToOrder(ny: number): number {
-  return 100 + Math.round(ny * 1000);
-}
-
-function pointInPoly(px: number, py: number, poly: ReadonlyArray<[number, number]>): boolean {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i]!;
-    const [xj, yj] = poly[j]!;
-    const intersect = (yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi;
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-
-function pushOutOfPoly(px: number, py: number, poly: ReadonlyArray<[number, number]>): [number, number] {
-  let bestX = px;
-  let bestY = py;
-  let bestDistSq = Infinity;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [ax, ay] = poly[j]!;
-    const [bx, by] = poly[i]!;
-    const abx = bx - ax;
-    const aby = by - ay;
-    const lenSq = abx * abx + aby * aby || 1e-9;
-    const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq));
-    const cx = ax + abx * t;
-    const cy = ay + aby * t;
-    const dSq = (px - cx) * (px - cx) + (py - cy) * (py - cy);
-    if (dSq < bestDistSq) {
-      bestDistSq = dSq;
-      const dist = Math.sqrt(dSq) || 1e-6;
-      // Push slightly outside the nearest boundary edge
-      bestX = cx + ((cx - px) / dist) * 0.004;
-      bestY = cy + ((cy - py) / dist) * 0.004;
-    }
-  }
-  return [bestX, bestY];
-}
-
 function makeRadialTexture(inner: string, mid: string, outer: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
@@ -85,20 +47,6 @@ function makeRadialTexture(inner: string, mid: string, outer: string): THREE.Can
   return tex;
 }
 
-type MobilityProfile = 'anchored' | 'local' | 'roaming';
-
-function resolveMobility(slot: AgentChefSlot): MobilityProfile {
-  // Specialized single-post stations stay anchored at their desk/counter/tower
-  if (slot.station === 'chinese' || slot.station === 'japanese') return 'anchored';
-  // Central pass / expediter roams around the main hall walkway
-  if (slot.station === 'pass') return slot.spotIndex === 0 ? 'local' : 'roaming';
-  // Department leads stay anchored at their post; assistants patrol locally; runners roam
-  const mod = slot.spotIndex % 3;
-  if (mod === 0) return 'anchored';
-  if (mod === 1) return 'local';
-  return 'roaming';
-}
-
 interface ChefSpriteActor {
   id: string;
   slotKey: string;
@@ -112,13 +60,11 @@ interface ChefSpriteActor {
   sprite: THREE.Mesh;
   shadow: THREE.Mesh;
   alertHalo: THREE.Mesh;
-  rigGroup?: THREE.Group;
-  bodyMesh?: THREE.Mesh;
-  headPivot?: THREE.Group;
-  headMesh?: THREE.Mesh;
-  armPivot?: THREE.Group;
-  armMesh?: THREE.Mesh;
   sheetTex?: THREE.Texture;
+  sheetSpec?: SpriteSheetSpec;
+  sheetKey?: string; // 'base' or the activity state whose dedicated sheet is showing
+  sheetTextures?: Map<string, THREE.Texture>;
+  sheetLoading?: Set<string>;
   sheetCols?: number;
   sheetRows?: number;
   sheetFps?: number;
@@ -157,7 +103,7 @@ export function createDioramaScene(
   callbacks: {
     onSelectChef(chefId: string): void;
     onSelectDish(dishId: string): void;
-    onMoveChef?(themeId: string, slotKey: string, x: number, y: number): void;
+    onMoveChef?(themeId: string, slotKey: string, x: number, y: number, rev?: string): void;
     onLabels(chefLabels: LabelProjection[], dishLabels: LabelProjection[]): void;
   },
 ): DioramaSceneController {
@@ -277,6 +223,9 @@ export function createDioramaScene(
   let frameId = 0;
   let lastNow = 0;
   let elapsed = 0;
+  // Idle throttle: when nothing moves, sheets (≈1.3 fps) and breathing look the same at 24 fps, so skip frames.
+  const IDLE_FRAME_MS = 1000 / 24;
+  let lastRenderAt = 0;
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -435,11 +384,18 @@ export function createDioramaScene(
       canvas.style.cursor = 'grab';
       if (actor && activeTheme) {
         const [rawNx, rawNy] = stageToNorm(actor.baseX, actor.baseY);
-        const nx = Math.round(THREE.MathUtils.clamp(rawNx, 0.03, 0.97) * 10000) / 10000;
-        const ny = Math.round(THREE.MathUtils.clamp(rawNy, 0.03, 0.97) * 10000) / 10000;
+        const [snapX, snapY] = snapToStandable(activeTheme, rawNx, rawNy);
+        const nx = Math.round(THREE.MathUtils.clamp(snapX, 0.03, 0.97) * 10000) / 10000;
+        const ny = Math.round(THREE.MathUtils.clamp(snapY, 0.03, 0.97) * 10000) / 10000;
+        const [sx, sy] = normToStage(nx, ny);
+        actor.baseX = sx;
+        actor.baseY = sy;
+        actor.homeX = sx;
+        actor.homeY = sy;
         if (!savedPositions[activeTheme.id]) savedPositions[activeTheme.id] = {};
-        savedPositions[activeTheme.id]![actor.slotKey] = { x: nx, y: ny };
-        callbacks.onMoveChef?.(activeTheme.id, actor.slotKey, nx, ny);
+        const rev = activeTheme.revision;
+        savedPositions[activeTheme.id]![actor.slotKey] = rev ? { x: nx, y: ny, rev } : { x: nx, y: ny };
+        callbacks.onMoveChef?.(activeTheme.id, actor.slotKey, nx, ny, rev);
       }
       return;
     }
@@ -508,9 +464,54 @@ export function createDioramaScene(
   }
 
   function disposeChefActor(actor: ChefSpriteActor): void {
-    actor.sheetTex?.dispose();
+    actor.sheetTextures?.forEach((tex) => tex.dispose());
+    actor.sheetTextures?.clear();
+    if (actor.sheetTex && !actor.sheetTextures) actor.sheetTex.dispose();
     actor.sheetTex = undefined;
     disposeActorGroup(actor.root);
+  }
+
+  /** Load a sheet variant for an actor once, then show it if the actor still wants it. */
+  function ensureSheetVariant(actor: ChefSpriteActor, want: ResolvedSheet): void {
+    const textures = actor.sheetTextures;
+    const loading = actor.sheetLoading;
+    if (!textures || !loading) return;
+    const ready = textures.get(want.key);
+    if (ready) {
+      applySheetVariant(actor, want, ready);
+      return;
+    }
+    if (loading.has(want.key)) return;
+    loading.add(want.key);
+    getTexture(themeAssetUrl(want.src), (loaded) => {
+      loading.delete(want.key);
+      if (disposed || chefActors.get(actor.id) !== actor) return;
+      const clone = loaded.clone();
+      clone.colorSpace = THREE.SRGBColorSpace;
+      clone.premultiplyAlpha = true;
+      clone.generateMipmaps = true;
+      clone.minFilter = THREE.LinearMipmapLinearFilter;
+      clone.magFilter = THREE.LinearFilter;
+      clone.repeat.set(1 / Math.max(1, want.cols), 1 / Math.max(1, want.rows));
+      clone.offset.set(0, 1 - 1 / Math.max(1, want.rows));
+      clone.needsUpdate = true;
+      textures.set(want.key, clone);
+      // Show it only if it is still the sheet this actor's current state asks for (or nothing is shown yet).
+      const current = actor.sheetSpec ? resolveSheetVariant(actor.sheetSpec, actor.state) : want;
+      if (current.key === want.key || !actor.sheetTex) applySheetVariant(actor, want, clone);
+    }, true);
+  }
+
+  function applySheetVariant(actor: ChefSpriteActor, sheet: ResolvedSheet, tex: THREE.Texture): void {
+    const mat = actor.sprite.material as THREE.MeshBasicMaterial;
+    mat.map = tex;
+    mat.needsUpdate = true;
+    actor.sheetTex = tex;
+    actor.sheetKey = sheet.key;
+    actor.sheetCols = Math.max(1, sheet.cols);
+    actor.sheetRows = Math.max(1, sheet.rows);
+    actor.sheetFps = sheet.fps ?? 1.4;
+    actor.sheetFrame = -1;
   }
 
   function themeAssetUrl(relPath: string): string {
@@ -623,7 +624,7 @@ export function createDioramaScene(
     const zone = activeTheme?.zones[slot.station] ?? activeTheme?.zones.pass;
     const anchors = zone?.anchors ?? [{ x: 0.5, y: 0.6, scale: 1, facing: 'right', lightTint: '#ffffff' }];
     const anchor = anchors[slot.spotIndex % anchors.length] ?? anchors[0]!;
-    const custom = activeTheme ? savedPositions[activeTheme.id]?.[slotKey] : undefined;
+    const custom = activeTheme ? currentCustomPosition(activeTheme, savedPositions, slotKey) : undefined;
     const [sx, sy] = normToStage(custom ? custom.x : anchor.x, custom ? custom.y : anchor.y);
     return {
       x: sx,
@@ -640,7 +641,7 @@ export function createDioramaScene(
     savedPositions = {};
     for (const [t, slots] of Object.entries(positions)) {
       savedPositions[t] = {};
-      for (const [k, pos] of Object.entries(slots)) savedPositions[t]![k] = { x: pos.x, y: pos.y };
+      for (const [k, pos] of Object.entries(slots)) savedPositions[t]![k] = { ...pos };
     }
     if (activeTheme && lastChefs.length) syncChefs(lastChefs);
   }
@@ -695,10 +696,7 @@ export function createDioramaScene(
 
       if (isLiving) {
         const sheetSpec = activeTheme.spriteSheets?.[slot.species] ?? Object.values(activeTheme.spriteSheets ?? {})[0];
-        const rigSpec = !sheetSpec
-          ? (activeTheme.animatedCast?.[slot.species] ?? Object.values(activeTheme.animatedCast ?? {})[0])
-          : undefined;
-        const hasCharacter = Boolean(sheetSpec || rigSpec);
+        const hasCharacter = Boolean(sheetSpec);
 
         // Living Diorama mode: contact shadow for animated characters, or warm ambient work-glow for painted hotspots
         const shadow = new THREE.Mesh(
@@ -741,71 +739,15 @@ export function createDioramaScene(
           sprite.userData.chefId = slot.id;
           root.add(sprite);
         } else {
-          const hitGeo = new THREE.PlaneGeometry(0.92 * pos.scale, (rigSpec ? 1.15 : 1.05) * pos.scale);
+          const hitGeo = new THREE.PlaneGeometry(0.92 * pos.scale, 1.05 * pos.scale);
           const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, depthTest: false });
           sprite = new THREE.Mesh(hitGeo, hitMat);
-          sprite.position.set(0, rigSpec ? 0.52 * pos.scale : 0.08, 0);
+          sprite.position.set(0, 0.08, 0);
           sprite.userData.chefId = slot.id;
           sprite.renderOrder = 40;
           root.add(sprite);
         }
 
-        let rigGroup: THREE.Group | undefined;
-        let bodyMesh: THREE.Mesh | undefined;
-        let headPivot: THREE.Group | undefined;
-        let headMesh: THREE.Mesh | undefined;
-        let armPivot: THREE.Group | undefined;
-        let armMesh: THREE.Mesh | undefined;
-
-        if (rigSpec) {
-          rigGroup = new THREE.Group();
-          rigGroup.scale.set(pos.scale * pos.facing, pos.scale, 1);
-          root.add(rigGroup);
-
-          const makePart = (relPath: string, targetH: number, anchorY: number, anchorX = 0.5): THREE.Mesh => {
-            const geo = new THREE.PlaneGeometry(targetH, targetH);
-            geo.translate((0.5 - anchorX) * targetH, (0.5 - anchorY) * targetH, 0);
-            const mat = new THREE.MeshBasicMaterial({
-              color: new THREE.Color(pos.tint),
-              transparent: true,
-              depthWrite: false,
-              depthTest: false,
-            });
-            const mesh = new THREE.Mesh(geo, mat);
-            const tex = getTexture(themeAssetUrl(relPath), (loaded) => {
-              const img = loaded.image as HTMLImageElement | undefined;
-              if (img && img.width && img.height) {
-                const w = targetH * (img.width / img.height);
-                mesh.geometry.dispose();
-                const ng = new THREE.PlaneGeometry(w, targetH);
-                ng.translate((0.5 - anchorX) * w, (0.5 - anchorY) * targetH, 0);
-                mesh.geometry = ng;
-              }
-            });
-            mat.map = tex;
-            mat.needsUpdate = true;
-            return mesh;
-          };
-
-          // 1. Body anchored at feet (y=0)
-          bodyMesh = makePart(rigSpec.body, 0.56, 0.04, 0.5);
-          rigGroup.add(bodyMesh);
-
-          // 2. Right arm + cooking tool pivoted at the shoulder socket (flipped horizontally so shoulder cut aligns!)
-          armPivot = new THREE.Group();
-          armPivot.position.set(-0.15, 0.37, 0.05);
-          armMesh = makePart(rigSpec.arm, 0.46, 0.34, 0.14);
-          armMesh.scale.x = -1;
-          armPivot.add(armMesh);
-          rigGroup.add(armPivot);
-
-          // 3. Head + chef hat pivoted cleanly at the neck
-          headPivot = new THREE.Group();
-          headPivot.position.set(0.0, 0.43, 0.1);
-          headMesh = makePart(rigSpec.head, 0.62, 0.06, 0.5);
-          headPivot.add(headMesh);
-          rigGroup.add(headPivot);
-        }
 
         const actor: ChefSpriteActor = {
           id: slot.id,
@@ -820,17 +762,14 @@ export function createDioramaScene(
           sprite,
           shadow,
           alertHalo,
-          rigGroup,
-          bodyMesh,
-          headPivot,
-          headMesh,
-          armPivot,
-          armMesh,
           sheetCols: sheetSpec ? Math.max(1, sheetSpec.cols) : undefined,
           sheetRows: sheetSpec ? Math.max(1, sheetSpec.rows) : undefined,
           sheetFps: sheetSpec?.fps ?? 1.4,
           sheetClock: (slot.id.charCodeAt(0) + slot.spotIndex * 0.7) % 4,
           sheetFrame: -1,
+          sheetSpec: sheetSpec ?? undefined,
+          sheetTextures: sheetSpec ? new Map() : undefined,
+          sheetLoading: sheetSpec ? new Set() : undefined,
           baseX: pos.x,
           baseY: pos.y,
           homeX: pos.x,
@@ -849,25 +788,7 @@ export function createDioramaScene(
         chefActors.set(slot.id, actor);
 
         if (sheetSpec && sheetMat) {
-          const cols = Math.max(1, sheetSpec.cols);
-          const rows = Math.max(1, sheetSpec.rows);
-          const targetMat = sheetMat;
-          getTexture(themeAssetUrl(sheetSpec.src), (loaded) => {
-            if (disposed || chefActors.get(slot.id) !== actor) return;
-            const clone = loaded.clone();
-            clone.colorSpace = THREE.SRGBColorSpace;
-            clone.premultiplyAlpha = true;
-            clone.generateMipmaps = true;
-            clone.minFilter = THREE.LinearMipmapLinearFilter;
-            clone.magFilter = THREE.LinearFilter;
-            clone.repeat.set(1 / cols, 1 / rows);
-            clone.offset.set(0, 1 - 1 / rows);
-            clone.needsUpdate = true;
-            targetMat.map = clone;
-            targetMat.needsUpdate = true;
-            actor.sheetTex = clone;
-            actor.sheetFrame = 0;
-          }, true);
+          ensureSheetVariant(actor, resolveSheetVariant(sheetSpec, slot.state));
         }
         continue;
       }
@@ -1246,9 +1167,20 @@ export function createDioramaScene(
     clampPan();
   }
 
+  function sceneIsBusy(): boolean {
+    if (dragId !== null || draggingChefId) return true;
+    if (Math.abs(targetX - camX) > 1e-3 || Math.abs(targetY - camY) > 1e-3 || Math.abs(targetZoom - camZoom) > 1e-4) return true;
+    for (const actor of chefActors.values()) {
+      if (actor.waypoints.length > 0 || actor.walkBlend > 0.02) return true;
+    }
+    return false;
+  }
+
   function animate(now: number): void {
     if (disposed) return;
     frameId = requestAnimationFrame(animate);
+    if (lastRenderAt && now - lastRenderAt < IDLE_FRAME_MS - 1 && !sceneIsBusy()) return;
+    lastRenderAt = now;
     const dt = lastNow ? Math.min(0.05, (now - lastNow) / 1000) : 1 / 60;
     lastNow = now;
     elapsed += dt;
@@ -1301,29 +1233,21 @@ export function createDioramaScene(
         const glowMat = actor.shadow.material as THREE.MeshBasicMaterial;
         const alertMat = actor.alertHalo.material as THREE.MeshBasicMaterial;
 
+        if (actor.sheetSpec) {
+          const want = resolveSheetVariant(actor.sheetSpec, actor.state);
+          if (want.key !== actor.sheetKey) ensureSheetVariant(actor, want);
+        }
         if (actor.sheetCols && actor.sheetRows) {
           const cols = actor.sheetCols;
           const rows = actor.sheetRows;
           const totalFrames = cols * rows;
           const baseFps = actor.sheetFps ?? 1.4;
-          let frame = 0;
-          if (actor.state === 'idle') {
-            actor.sheetClock = 0;
-            frame = 0;
-          } else if (totalFrames > 1) {
-            const speedMul =
-              actor.state === 'thinking'
-                ? 0.65
-                : actor.state === 'working'
-                  ? 1.0
-                  : 1.15;
-            actor.sheetClock = ((actor.sheetClock ?? 0) + dt * baseFps * speedMul) % totalFrames;
-            frame = Math.floor(actor.sheetClock) % totalFrames;
-          }
+          const step = advanceSheetClock(actor.sheetClock ?? 0, dt, baseFps, actor.state, totalFrames);
+          actor.sheetClock = step.clock;
+          const frame = step.frame;
           if (actor.sheetTex && frame !== actor.sheetFrame) {
-            const col = frame % cols;
-            const row = Math.floor(frame / cols);
-            actor.sheetTex.offset.set(col / cols, 1 - (row + 1) / rows);
+            const [ox, oy] = sheetFrameOffset(frame, cols, rows);
+            actor.sheetTex.offset.set(ox, oy);
             actor.sheetFrame = frame;
           }
 
@@ -1340,51 +1264,6 @@ export function createDioramaScene(
 
           const [, footNormY] = stageToNorm(actor.baseX, actor.baseY);
           actor.sprite.renderOrder = isHeld ? 1900 : normYToOrder(footNormY);
-        } else if (actor.rigGroup && actor.headPivot && actor.armPivot && actor.bodyMesh && actor.headMesh && actor.armMesh) {
-          // 60fps modular part animation (body breathes, head nods, arm+tool actively stirs/flips/whisks!)
-          let headRot = Math.sin(t * 2.0) * 0.035;
-          let headY = 0.43 + Math.sin(t * 2.0) * 0.008;
-          let armRot = -0.18 + Math.sin(t * 1.8) * 0.04;
-          let armY = 0.37;
-          let bodySquashY = 1 + Math.sin(t * 2.2) * 0.015;
-
-          if (actor.state === 'working') {
-            const vigorous = actor.cookingAction === 'simmer' || actor.cookingAction === 'sear';
-            const freq = vigorous ? 6.2 : 8.5;
-            armRot = Math.sin(t * freq) * (vigorous ? 0.36 : 0.26);
-            armY = 0.37 + Math.cos(t * freq) * 0.028;
-            headRot = Math.sin(t * freq * 0.5) * 0.08;
-            headY = 0.43 + Math.abs(Math.sin(t * freq)) * 0.018;
-            bodySquashY = 1 + Math.sin(t * freq) * 0.022;
-          } else if (actor.state === 'thinking') {
-            headRot = Math.sin(t * 2.4) * 0.095;
-            armRot = -0.05 + Math.sin(t * 2.4) * 0.08;
-          } else if (actor.state === 'delegating' || actor.state === 'done') {
-            armRot = 0.25 + Math.sin(t * 7.5) * 0.34;
-            headRot = Math.sin(t * 3.8) * 0.08;
-            headY = 0.43 + Math.abs(Math.sin(t * 7.5)) * 0.024;
-          } else if (actor.state === 'requires_action') {
-            armRot = 0.32 + Math.sin(t * 8.0) * 0.22;
-            headY = 0.43 + Math.abs(Math.sin(t * 6.0)) * 0.036;
-          } else if (actor.state === 'error') {
-            headRot = Math.sin(t * 18.0) * 0.08;
-            armRot = 0.15 + Math.sin(t * 14.0) * 0.22;
-          }
-
-          actor.rigGroup.scale.set(actor.baseScale * actor.facing, actor.baseScale, 1);
-          actor.bodyMesh.scale.set(1 / bodySquashY, bodySquashY, 1);
-          actor.headPivot.position.y = headY;
-          actor.headPivot.rotation.z = headRot;
-          actor.armPivot.position.y = armY;
-          actor.armPivot.rotation.z = armRot;
-          actor.shadow.visible = true;
-          actor.shadow.scale.setScalar(actor.baseScale);
-
-          const [, footNormY] = stageToNorm(actor.baseX, actor.baseY);
-          const baseOrder = normYToOrder(footNormY);
-          actor.bodyMesh.renderOrder = baseOrder;
-          actor.armMesh.renderOrder = baseOrder + 1;
-          actor.headMesh.renderOrder = baseOrder + 2;
         } else {
           if (actor.state === 'thinking') {
             glowMat.map = thinkGlowTex;

@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Ingest downloaded empty stages (*_bg.png) and 2x2 sprite sheets (<theme>_<species>_2x2.png) from _inbox/."""
+"""Ingest downloaded empty stages and 2x2 sprite sheets from _inbox/ into themes/<id>/.
+
+  <theme>_bg.png                    -> stage/bg.webp (2720x1530)
+  <theme>_<species>_2x2.png         -> sheets/<species>_2x2.webp
+  <theme>_<species>_<state>_2x2.png -> sheets/<species>_<state>_2x2.webp  (wired as spriteSheets.<species>.states.<state>)
+
+Then theme.json spriteSheets is rewired; custom fps and existing state sheets are kept.
+"""
 import json
 import os
 from collections import deque
@@ -20,6 +27,10 @@ DEFAULT_FPS = {
     "redpanda": 1.3,
     "otter": 1.2,
 }
+
+SPECIES = ("cat", "fox", "bunny", "bear", "dog", "redpanda", "otter")
+STATES = ("thinking", "working", "requires_action", "delegating", "done", "error")
+STAGE_SIZE = (2720, 1530)
 
 FALLBACK_MAP = {
     "dog": "fox",
@@ -276,12 +287,27 @@ def remove_corner_sparkle(im: Image.Image) -> Image.Image:
 
 def process_bg(src_path: Path, dst_path: Path) -> None:
     im = Image.open(src_path).convert("RGB")
-    if im.size != (1664, 936):
-        im = im.resize((1664, 936), Image.Resampling.LANCZOS)
+    if im.size != STAGE_SIZE:
+        im = im.resize(STAGE_SIZE, Image.Resampling.LANCZOS)
     im = remove_corner_sparkle(im)
     dst_path.parent.mkdir(parents=True, exist_ok=True)
     im.save(dst_path, "WEBP", quality=86, method=6)
     print(f"Stage -> {dst_path} ({dst_path.stat().st_size} bytes)")
+
+
+def parse_sheet_name(base: str):
+    """'<theme>_<species>[_<state>]' -> (theme, species, state|None) for an existing theme folder, else None."""
+    for tdir in sorted(THEMES_DIR.iterdir(), key=lambda p: -len(p.name)):
+        prefix = tdir.name + "_"
+        if not tdir.is_dir() or not base.startswith(prefix):
+            continue
+        rest = base[len(prefix):]
+        for sp in SPECIES:
+            if rest == sp:
+                return tdir.name, sp, None
+            if rest.startswith(sp + "_") and rest[len(sp) + 1:] in STATES:
+                return tdir.name, sp, rest[len(sp) + 1:]
+    return None
 
 
 def main() -> None:
@@ -307,15 +333,16 @@ def main() -> None:
                 touched_themes.add(tid)
                 continue
 
-        # Match <theme>_<species>_2x2
+        # Match <theme>_<species>_2x2 or <theme>_<species>_<state>_2x2
         if stem.endswith("_2x2"):
-            parts = stem[:-4].split("_", 1)
-            if len(parts) == 2:
-                tid, sp = parts
-                tdir = THEMES_DIR / tid
-                if tdir.is_dir():
-                    process_sheet(src, tdir / "sheets" / f"{sp}_2x2.webp")
-                    touched_themes.add(tid)
+            parsed = parse_sheet_name(stem[:-4])
+            if parsed:
+                tid, sp, state = parsed
+                name = f"{sp}_{state}_2x2.webp" if state else f"{sp}_2x2.webp"
+                process_sheet(src, THEMES_DIR / tid / "sheets" / name)
+                touched_themes.add(tid)
+            else:
+                print(f"Skipped {fname}: expected <theme>_<species>[_<state>]_2x2 with a known theme, species and state")
 
     # Wire spriteSheets in theme.json for every theme that has sheets/, preserving custom fps
     for tid in sorted(touched_themes):
@@ -323,11 +350,8 @@ def main() -> None:
         sdir = tdir / "sheets"
         if not sdir.is_dir():
             continue
-        avail = {
-            f[:-9]: f"sheets/{f}"
-            for f in sorted(os.listdir(sdir))
-            if f.endswith("_2x2.webp")
-        }
+        files_here = set(os.listdir(sdir))
+        avail = {sp: f"sheets/{sp}_2x2.webp" for sp in SPECIES if f"{sp}_2x2.webp" in files_here}
         if not avail:
             continue
         tj_path = tdir / "theme.json"
@@ -336,15 +360,22 @@ def main() -> None:
         prev_sheets = tj.get("spriteSheets") or {}
         sheets_cfg = {}
         first_src = next(iter(avail.values()))
-        for sp in ("cat", "fox", "bunny", "bear", "dog", "redpanda", "otter"):
+        for sp in SPECIES:
             src_rel = avail.get(sp) or avail.get(FALLBACK_MAP.get(sp, "")) or first_src
-            prev_fps = prev_sheets.get(sp, {}).get("fps")
+            prev = prev_sheets.get(sp, {})
+            prev_fps = prev.get("fps")
             sheets_cfg[sp] = {
                 "src": src_rel,
                 "cols": 2,
                 "rows": 2,
                 "fps": prev_fps if isinstance(prev_fps, (int, float)) else DEFAULT_FPS[sp],
             }
+            states = {k: v for k, v in (prev.get("states") or {}).items() if (tdir / v.get("src", "")).is_file()}
+            for st in STATES:
+                if f"{sp}_{st}_2x2.webp" in files_here:
+                    states[st] = {"src": f"sheets/{sp}_{st}_2x2.webp", "cols": 2, "rows": 2}
+            if states:
+                sheets_cfg[sp]["states"] = states
         tj["spriteSheets"] = sheets_cfg
         with open(tj_path, "w", encoding="utf-8") as f:
             json.dump(tj, f, ensure_ascii=False, indent=2)

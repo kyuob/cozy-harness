@@ -12,10 +12,11 @@ import {
 import { KitchenHarnessState } from './fsm.ts';
 import { loadPersistedState, savePersistedState } from './persistence.ts';
 import { DemoKitchenSimulator, LocalSessionWatcher } from './sources.ts';
+import { themeRevision } from './theme-revision.ts';
+import { ROOT_DIR } from './paths.ts';
 
 const PORT = Number(process.env.PORT ?? 4318);
 const HOST = process.env.HOST ?? '127.0.0.1';
-const ROOT_DIR = resolve(join(import.meta.dir, '..', '..'));
 const PUBLIC_DIR = resolve(join(ROOT_DIR, 'public'));
 const THEMES_DIR = resolve(join(ROOT_DIR, 'themes'));
 const MAX_BODY_BYTES = 16_384;
@@ -74,8 +75,10 @@ export function discoverThemePacks(themesDir = THEMES_DIR): ThemePackManifest[] 
     const manifestPath = resolve(themesDir, dirName, 'theme.json');
     if (!manifestPath.startsWith(themesDir + sep) || !existsSync(manifestPath)) continue;
     try {
-      const parsed = JSON.parse(readFileSync(manifestPath, 'utf8')) as ThemePackManifest;
+      const raw = readFileSync(manifestPath);
+      const parsed = JSON.parse(raw.toString('utf8')) as ThemePackManifest;
       if (parsed?.schemaVersion === 1 && parsed.id === dirName && parsed.stage?.bg) {
+        parsed.revision = themeRevision(resolve(themesDir, dirName), raw, parsed.stage.bg);
         packs.push(parsed);
       }
     } catch {
@@ -317,13 +320,16 @@ const server = Bun.serve({
     }
 
     if (url.pathname === '/api/chef-positions' && req.method === 'POST') {
-      const parsed = await readJsonBody<{ themeId?: string; slotKey?: string; x?: number; y?: number }>(req);
+      const parsed = await readJsonBody<{ themeId?: string; slotKey?: string; x?: number; y?: number; rev?: string }>(req);
       if (!parsed.ok) return Response.json({ ok: false, error: parsed.error }, { status: parsed.status });
-      const { themeId, slotKey, x, y } = parsed.data;
+      const { themeId, slotKey, x, y, rev } = parsed.data;
       if (typeof themeId !== 'string' || typeof slotKey !== 'string' || typeof x !== 'number' || typeof y !== 'number') {
         return Response.json({ ok: false, error: 'themeId, slotKey, x, and y are required' }, { status: 400 });
       }
-      const ok = state.setChefPosition(themeId, slotKey, x, y);
+      if (rev !== undefined && typeof rev !== 'string') {
+        return Response.json({ ok: false, error: 'rev must be a string' }, { status: 400 });
+      }
+      const ok = state.setChefPosition(themeId, slotKey, x, y, rev);
       if (!ok) return Response.json({ ok: false, error: 'Invalid themeId, slotKey, or coordinates' }, { status: 400 });
       persistAndBroadcast();
       return Response.json({ ok: true });
@@ -377,3 +383,15 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
 console.log(`🏡 Cozy Harness running at http://${HOST}:${server.port}`);
+
+// When launched by the macOS menu bar app, exit if that app goes away so no orphan server keeps the port.
+const parentPid = Number(process.env.COZY_HARNESS_PARENT_PID ?? 0);
+if (parentPid > 0) {
+  setInterval(() => {
+    try {
+      process.kill(parentPid, 0);
+    } catch {
+      process.exit(0);
+    }
+  }, 2000).unref?.();
+}
