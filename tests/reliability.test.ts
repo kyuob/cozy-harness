@@ -76,3 +76,53 @@ test('custom port survives setup, collision and a long final transcript write', 
     await server.exited;
   }
 }, 15000);
+
+test('doctor probes without creating activity and task evidence survives restart', async () => {
+  const env = isolatedEnv();
+  const socket = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() });
+  const port = String(socket.port);
+  await socket.stop(true);
+  const config = { ...env, PORT: port };
+  const cli = [process.execPath, 'bin/cozy-harness.ts'];
+  const doctor = () => Bun.spawnSync([...cli, 'doctor', '--probe'], { env: config, stdout: 'pipe' });
+  expect(doctor().exitCode).toBe(1);
+  const start = () => Bun.spawn([...cli, 'start'], { env: config, stdout: 'ignore', stderr: 'pipe' });
+  let server = start();
+  const root = 'http://127.0.0.1:' + port;
+  const ready = () => until(async () => { try { return (await fetch(root + '/api/snapshot')).ok; } catch { return false; } });
+  const snapshot = async () => (await fetch(root + '/api/snapshot')).json();
+  const post = (data: object) => fetch(root + '/api/hook', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+  });
+  try {
+    await ready();
+    const diag = doctor();
+    expect(diag.exitCode).toBe(0);
+    expect(diag.stdout.toString()).toContain('Missing: PreToolUse');
+    const empty = await snapshot();
+    expect([empty.chefs.length, empty.events.length, empty.servedDishes.length]).toEqual([0, 0, 0]);
+    expect(existsSync(config.COZY_HARNESS_STATE_PATH)).toBe(false);
+    const task = { sessionId: 'fixture', kind: 'turn_end', taskId: 'build-1' };
+    const checks = [{ name: 'Unit tests', status: 'passed' }, { name: 'UI', status: 'failed' }];
+    const sent = Bun.spawn([...cli, 'hook'], { env: config, stdin: 'pipe' });
+    sent.stdin.write(JSON.stringify({ ...task, checks }));
+    sent.stdin.end();
+    expect(await sent.exited).toBe(0);
+    expect((await snapshot()).servedDishes[0].checks).toEqual(checks);
+    expect((await post({ ...task, checks: [{ name: 'UI', status: 'maybe' }] })).status).toBe(400);
+    expect((await post({ ...task, taskId: 'other' })).ok).toBe(true);
+    server.kill();
+    await server.exited;
+    server = start();
+    await ready();
+    const revised = [{ name: 'Unit tests', status: 'stale' }];
+    expect((await post({ ...task, checks: revised })).ok).toBe(true);
+    const cards = (await snapshot()).servedDishes as Array<{taskId: string; checks?: unknown}>;
+    expect(cards).toHaveLength(2);
+    expect(cards.find(c => c.taskId === task.taskId)?.checks).toEqual(revised);
+    expect(cards.find(c => c.taskId === 'other')?.checks).toBeUndefined();
+  } finally {
+    server.kill();
+    await server.exited;
+  }
+}, 15000);

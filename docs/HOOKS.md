@@ -86,6 +86,32 @@ Add this named hook group to `.agents/hooks.json` in the project or `~/.gemini/c
 | Start or finish a tool call | `tool_start`, `tool_end` |
 | Await approval, delegate, or report an error | `requires_action`, `delegate`, `error` |
 
+## Task verification on a completion card
+
+Send a stable task ID with a top-level session's `turn_end`. The optional `checks` array is the complete set of checks reported by the sender for this task.
+
+```json
+{
+  "sessionId": "agent-1",
+  "kind": "turn_end",
+  "taskId": "settings-fix-42",
+  "summary": "Settings fix",
+  "checks": [
+    { "name": "90 unit tests", "status": "passed" },
+    { "name": "Web build", "status": "passed" },
+    { "name": "UI smoke test", "status": "stale" }
+  ]
+}
+```
+
+POST this JSON to the configured hook endpoint, or pipe it to `cozy-harness hook` on stdin. Each check has a name (up to 160 characters) and a status of `passed`, `failed`, or `stale`. A task ID is scoped to a session and limited to 128 characters. Send up to 32 checks. Resend the same session and task IDs to refresh a retained card, including after a restart. Use a new task ID for each new task. A sender that tracks changes to tested files can report `stale` until the check runs again. Cozy displays the reported results. Older cards and senders without checks show “No verification results received.”
+
+## Diagnose hook wiring and delivery
+
+`cozy-harness doctor` lists the expected events found and missing in the user-level configuration for each provider. To restore missing entries, run `cozy-harness setup --claude`, `--codex`, or `--antigravity`. Other hook entries are preserved.
+
+With the dashboard running, use `cozy-harness doctor --probe` (source checkout: `bun run doctor --probe`). This sends a nonce through the Cozy sender to the configured hook endpoint and checks the acknowledgement. A failed probe exits nonzero. It leaves the diorama, event feed and saved state untouched. A successful probe confirms sender-to-dashboard delivery. To verify that a provider loaded its configuration, trigger an actual event from that provider.
+
 ## Use the Bun sender directly
 
 Run either command from the checkout. Both send the same event.

@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { defaultStatePath } from '../src/server/persistence.ts';
+import { probeHook } from './cozy-hook.ts';
 import { dashboardPort, hookUrl, portFile } from '../src/server/port.ts';
 import { IS_COMPILED, ROOT_DIR } from '../src/server/paths.ts';
 
@@ -30,77 +31,67 @@ function readConfig(filePath: string): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
-function containsCozyHook(obj: unknown): boolean {
-  const text = JSON.stringify(obj ?? {});
-  return text.includes('cozy-hook.ts') || text.includes('\\" hook --provider');
+type HookProvider = 'claude' | 'codex' | 'antigravity';
+type Config = Record<string, unknown>;
+
+const expectedEvents = {
+  claude: ['PreToolUse', 'PostToolUse', 'PermissionRequest', 'SessionStart', 'UserPromptSubmit', 'Stop', 'SessionEnd'],
+  codex: ['PreToolUse', 'PostToolUse', 'Stop'],
+  antigravity: ['PreToolUse', 'PostToolUse', 'Stop'],
+};
+
+function isConfig(value: unknown): value is Config {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-export function mergeClaudeHooks(existing: Record<string, unknown>, hookScript = HOOK_SCRIPT): {
-  changed: boolean;
-  next: Record<string, unknown>;
-} {
-  if (containsCozyHook(existing)) return { changed: false, next: existing };
-  const cmd = `${hookPrefix(hookScript)} --provider claude`;
-  const hooks = (existing.hooks && typeof existing.hooks === 'object' && !Array.isArray(existing.hooks))
-    ? { ...(existing.hooks as Record<string, unknown>) }
-    : {};
-
-  const withMatcher = ['PreToolUse', 'PostToolUse', 'PermissionRequest'];
-  const withoutMatcher = ['SessionStart', 'UserPromptSubmit', 'Stop', 'SessionEnd'];
-
-  for (const ev of withMatcher) {
-    const arr = Array.isArray(hooks[ev]) ? [...(hooks[ev] as unknown[])] : [];
-    arr.push({ matcher: '*', hooks: [{ type: 'command', command: cmd, async: true }] });
-    hooks[ev] = arr;
-  }
-  for (const ev of withoutMatcher) {
-    const arr = Array.isArray(hooks[ev]) ? [...(hooks[ev] as unknown[])] : [];
-    arr.push({ hooks: [{ type: 'command', command: cmd, async: true }] });
-    hooks[ev] = arr;
-  }
-  return { changed: true, next: { ...existing, hooks } };
+function hasSender(entries: unknown, provider: HookProvider): boolean {
+  if (!Array.isArray(entries)) return false;
+  // Recognize the installed command and the piped Antigravity wrapper, not a filename in unrelated arguments.
+  const sender = /(?:^|\|)\s*(?:(?:"[^"]*bun"|(?:[^\s"]*[/\\])?bun)\s+(?:"[^"]*cozy-hook\.ts"|[^\s"]*cozy-hook\.ts)|(?:"[^"]*cozy-harness(?:\.exe)?"|[^\s"]*cozy-harness(?:\.exe)?)\s+hook)\s+--provider\s+(claude|codex|antigravity)(?=\s|$|\))/;
+  return entries.some(group => isConfig(group) && Array.isArray(group.hooks) &&
+    group.hooks.some(h => isConfig(h) && h.type === 'command' && typeof h.command === 'string' &&
+      sender.exec(h.command)?.[1] === provider));
 }
 
-export function mergeCodexHooks(existing: Record<string, unknown>, hookScript = HOOK_SCRIPT): {
-  changed: boolean;
-  next: Record<string, unknown>;
-} {
-  if (containsCozyHook(existing)) return { changed: false, next: existing };
-  const cmd = `${hookPrefix(hookScript)} --provider codex`;
-  const hooks = (existing.hooks && typeof existing.hooks === 'object' && !Array.isArray(existing.hooks))
-    ? { ...(existing.hooks as Record<string, unknown>) }
-    : {};
-
-  for (const ev of ['PreToolUse', 'PostToolUse']) {
-    const arr = Array.isArray(hooks[ev]) ? [...(hooks[ev] as unknown[])] : [];
-    arr.push({ matcher: '*', hooks: [{ type: 'command', command: cmd, async: true, timeout: 2 }] });
-    hooks[ev] = arr;
-  }
-  const stopArr = Array.isArray(hooks.Stop) ? [...(hooks.Stop as unknown[])] : [];
-  stopArr.push({ hooks: [{ type: 'command', command: cmd, async: true, timeout: 2 }] });
-  hooks.Stop = stopArr;
-
-  return { changed: true, next: { ...existing, hooks } };
+function missingEvents(config: Config, provider: HookProvider): string[] {
+  const groups = provider === 'antigravity' ? Object.values(config) : [config.hooks];
+  return expectedEvents[provider].filter(event => !groups.some(group =>
+    isConfig(group) && hasSender(group[event], provider)));
 }
 
-export function mergeAntigravityHooks(existing: Record<string, unknown>, hookScript = HOOK_SCRIPT): {
-  changed: boolean;
-  next: Record<string, unknown>;
-} {
-  if (containsCozyHook(existing)) return { changed: false, next: existing };
-  const wrap = (reply: string) =>
-    `payload=$(cat); (printf '%s' "$payload" | ${hookPrefix(hookScript)} --provider antigravity) </dev/null >/dev/null 2>&1 & printf '%s\\n' '${reply}'`;
-  return {
-    changed: true,
-    next: {
-      ...existing,
-      'cozy-harness': {
-        PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: wrap('{"decision":"allow"}'), timeout: 2 }] }],
-        PostToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: wrap('{}'), timeout: 2 }] }],
-        Stop: [{ hooks: [{ type: 'command', command: wrap('{"decision":""}'), timeout: 2 }] }],
-      },
-    },
-  };
+function mergeHooks(existing: Config, provider: HookProvider, hookScript: string) {
+  const missing = missingEvents(existing, provider);
+  if (!missing.length) return { changed: false, next: existing };
+  const key = provider === 'antigravity' ? 'cozy-harness' : 'hooks';
+  const previous = existing[key];
+  if (previous !== undefined && !isConfig(previous)) throw new Error('Expected a hook group object');
+  const hooks: Config = { ...previous };
+  const cmd = `${hookPrefix(hookScript)} --provider ${provider}`;
+  for (const event of missing) {
+    const entries = hooks[event] ?? [];
+    if (!Array.isArray(entries)) throw new Error(`Expected an array for ${event}`);
+    const matcher = ['PreToolUse', 'PostToolUse', 'PermissionRequest'].includes(event) ? { matcher: '*' } : {};
+    let command = cmd;
+    if (provider === 'antigravity') {
+      const replies: Record<string, string> = { PreToolUse: '{"decision":"allow"}', PostToolUse: '{}', Stop: '{"decision":""}' };
+      command = `payload=$(cat); (printf '%s' "$payload" | ${cmd}) </dev/null >/dev/null 2>&1 & printf '%s\\n' '${replies[event]}'`;
+    }
+    const options = provider === 'antigravity' ? { timeout: 2 } : provider === 'codex' ? { async: true, timeout: 2 } : { async: true };
+    hooks[event] = [...entries, { ...matcher, hooks: [{ type: 'command', command, ...options }] }];
+  }
+  return { changed: true, next: { ...existing, [key]: hooks } };
+}
+
+export function mergeClaudeHooks(existing: Config, hookScript = HOOK_SCRIPT) {
+  return mergeHooks(existing, 'claude', hookScript);
+}
+
+export function mergeCodexHooks(existing: Config, hookScript = HOOK_SCRIPT) {
+  return mergeHooks(existing, 'codex', hookScript);
+}
+
+export function mergeAntigravityHooks(existing: Config, hookScript = HOOK_SCRIPT) {
+  return mergeHooks(existing, 'antigravity', hookScript);
 }
 
 function writeWithBackup(filePath: string, data: Record<string, unknown>, dryRun: boolean): void {
@@ -115,7 +106,7 @@ function writeWithBackup(filePath: string, data: Record<string, unknown>, dryRun
   writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
 }
 
-export async function runDoctor(): Promise<void> {
+export async function runDoctor(args: string[] = []): Promise<void> {
   const home = getHome();
   console.log('🩺 Cozy Harness Doctor\n');
   console.log(`✅ Bun runtime: v${Bun.version}`);
@@ -143,22 +134,27 @@ export async function runDoctor(): Promise<void> {
   }
 
   console.log('\n🪝 Installed Hooks:');
-  const hookFiles: Array<[string, string]> = [
-    ['Claude Code', join(home, '.claude', 'settings.json')],
-    ['Codex CLI', join(home, '.codex', 'hooks.json')],
-    ['Antigravity CLI', join(home, '.gemini', 'config', 'hooks.json')],
+  const hookFiles: Array<[HookProvider, string]> = [
+    ['claude', join(home, '.claude', 'settings.json')],
+    ['codex', join(home, '.codex', 'hooks.json')],
+    ['antigravity', join(home, '.gemini', 'config', 'hooks.json')],
   ];
-  for (const [label, fp] of hookFiles) {
-    let installed: boolean;
+  for (const [provider, file] of hookFiles) {
     try {
-      installed = containsCozyHook(readConfig(fp));
+      const missing = missingEvents(readConfig(file), provider);
+      const present = expectedEvents[provider].filter(event => !missing.includes(event));
+      console.log(`  ${provider} · configured: ${present.join(', ') || 'none'}`);
+      if (missing.length) console.log(`    Missing: ${missing.join(', ')} (setup --${provider})`);
     } catch {
-      console.log(`  ❌ ${label}: unreadable configuration (${fp})`);
-      continue;
+      console.log(`  ❌ ${provider}: unreadable configuration (${file})`);
     }
-    console.log(installed ? `  ✅ ${label}: connected (${fp})` : `  ⚠️  ${label}: not connected (run "bun run setup --${label.split(' ')[0]!.toLowerCase()}")`);
   }
 
+  if (args.includes('--probe')) {
+    const received = await probeHook();
+    console.log(received ? '  ✅ Dashboard acknowledged the sender probe' : '  ❌ Sender probe was not acknowledged');
+    if (!received) process.exitCode = 1;
+  }
   console.log('\n🌐 Server Health:');
   const port = dashboardPort();
   const expectedUrl = `http://127.0.0.1:${port}/api/hook`;
@@ -231,7 +227,15 @@ export function runSetup(args: string[]): void {
       process.exitCode = 1;
       continue;
     }
-    const { changed, next } = t.merge(existing);
+    let result;
+    try {
+      result = t.merge(existing);
+    } catch (error) {
+      console.error(`  ❌ Skipping ${t.path}: ${error instanceof Error ? error.message : 'invalid hook group'}`);
+      process.exitCode = 1;
+      continue;
+    }
+    const { changed, next } = result;
     if (!changed) {
       console.log(`  ✅ ${t.name}: already configured (${t.path})`);
       continue;
@@ -246,7 +250,7 @@ export function runSetup(args: string[]): void {
 if (import.meta.main) {
   const [cmd, ...rest] = process.argv.slice(2);
   if (cmd === 'doctor') {
-    await runDoctor();
+    await runDoctor(rest);
   } else if (cmd === 'setup') {
     runSetup(rest);
   } else {

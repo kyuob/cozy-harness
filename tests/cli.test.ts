@@ -58,3 +58,19 @@ describe('compiled binary hooks', () => {
     expect(hookPrefix('/x/cozy-harness')).toBe('"/x/cozy-harness" hook');
   });
 });
+
+test('setup repairs only missing provider events, including partial Antigravity groups', () => {
+  for (const [merge, key] of [[mergeClaudeHooks, 'hooks'], [mergeCodexHooks, 'hooks'], [mergeAntigravityHooks, 'cozy-harness']] as const) {
+    const first = merge({}).next;
+    const hooks = first[key] as Record<string, unknown[]>;
+    const keep = [{ hooks: [{ type: 'command', command: 'echo cozy-hook.ts --provider claude' }] }];
+    hooks.Stop = keep;
+    const repaired = merge(first);
+    const next = repaired.next[key] as Record<string, unknown[]>;
+    expect(repaired.changed).toBe(true);
+    expect(next.Stop).toHaveLength(2);
+    expect(next.Stop![0]).toEqual(keep[0]);
+    expect(next.PreToolUse).toEqual(hooks.PreToolUse);
+    expect(merge(repaired.next).changed).toBe(false);
+  }
+});

@@ -157,7 +157,14 @@ export interface OrderTicket {
   synthetic?: boolean;
 }
 
+export interface VerificationCheck {
+  name: string;
+  status: 'passed' | 'failed' | 'stale';
+}
+
 export interface ServedDish {
+  taskId?: string;
+  checks?: VerificationCheck[];
   id: string;
   chefId: string;
   chefName: string;
@@ -204,6 +211,8 @@ export interface KitchenSnapshot {
 }
 
 export interface HarnessHookEvent {
+  taskId?: string;
+  checks?: VerificationCheck[];
   sessionId: string;
   provider?: AgentProvider;
   name?: string;

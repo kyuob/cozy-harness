@@ -557,6 +557,15 @@ function renderInspector(): void {
 
     // Build evidence box (branch, toolsUsed, changedFiles, VS Code link)
     const evNodes: HTMLElement[] = [];
+    if (dish.taskId) evNodes.push(el('div', undefined, `${lang === 'ko' ? '작업' : 'Task'} · ${dish.taskId}`));
+    if (dish.checks?.length) {
+      const labels = lang === 'ko'
+        ? { passed: '통과', failed: '실패', stale: '재검증 필요' }
+        : { passed: 'Passed', failed: 'Failed', stale: 'Recheck needed' };
+      for (const check of dish.checks) evNodes.push(el('div', undefined, `${check.name} · ${labels[check.status]}`));
+    } else {
+      evNodes.push(el('div', undefined, lang === 'ko' ? '검증 결과 미수신' : 'No verification results received'));
+    }
     if (dish.branch) evNodes.push(el('div', undefined, `🌿 Branch: ${dish.branch}`));
     if (dish.toolsUsed?.length) evNodes.push(el('div', undefined, `🛠️ Tools: ${dish.toolsUsed.join(', ')}`));
     if (dish.changedFiles?.length) {

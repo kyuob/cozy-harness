@@ -31,6 +31,7 @@ bun run dev
 
 Open [http://127.0.0.1:4318](http://127.0.0.1:4318) by default. For a different port, run `PORT=4320 cozy-harness setup` (source checkout: `PORT=4320 bun run setup`), then start the dashboard normally and open `http://127.0.0.1:4320`. Setup remembers the port for the dashboard, installed hooks, and doctor. An explicit `COZY_HARNESS_URL` still overrides the hook destination.
 
+- **Completion evidence:** Send task-scoped test/build results and inspect them on a completion card. `cozy-harness doctor --probe` checks sender delivery. [Examples](docs/HOOKS.md#task-verification-on-a-completion-card)
 - **One-command hook setup & diagnostics:** run `bun run setup` (supports `--dry-run`, `--claude`, `--codex`, `--antigravity`) and `bun run doctor` to verify transcript sources, hooks, and server health.
 - **Keyboard shortcuts:** `T` cycle theme · `L` toggle nameplates · `B` toggle task board · `1`/`2` Live/Demo · `0` overview camera · `?` shortcuts help · `Esc` close.
 
@@ -139,6 +140,7 @@ bun run dev
 브라우저에서 [http://127.0.0.1:4318](http://127.0.0.1:4318)을 여세요.
 
 - **다른 포트로 실행:** `PORT=4320 cozy-harness setup`(소스 설치는 `PORT=4320 bun run setup`)을 한 번 실행하면 서버·훅·doctor가 해당 포트를 사용합니다. 서버 실행 후 `http://127.0.0.1:4320`을 여세요.
+- **완료 카드 검증:** 작업별 테스트·빌드 결과를 카드에서 확인합니다. `cozy-harness doctor --probe`로 훅 송신기에서 대시보드까지의 전달도 확인할 수 있습니다. [사용 예시](docs/HOOKS.md#task-verification-on-a-completion-card)
 - **훅 자동 연결 & 진단:** `bun run setup`(`--dry-run` 지원)으로 Claude/Codex/Antigravity 훅을 안전하게 자동 병합하고, `bun run doctor`로 연결 상태를 점검할 수 있습니다.
 - **키보드 단축키:** `T` 테마 전환 · `L` 이름표 · `B` 주문표 · `1`/`2` Live/Demo 전환 · `0` 전체 시점 · `?` 단축키 도움말 · `Esc` 닫기.
 

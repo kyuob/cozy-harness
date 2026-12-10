@@ -2,7 +2,7 @@
 /**
  * cozy-harness [start]            start the dashboard server (default)
  * cozy-harness setup [--claude] [--codex] [--antigravity] [--dry-run]
- * cozy-harness doctor
+ * cozy-harness doctor [--probe]
  * cozy-harness hook --provider <claude|codex|antigravity> ...   (called by agent hooks)
  * cozy-harness --version
  */
@@ -19,7 +19,7 @@ switch (cmd) {
     (await import('../scripts/cli-tools.ts')).runSetup(rest);
     break;
   case 'doctor':
-    await (await import('../scripts/cli-tools.ts')).runDoctor();
+    await (await import('../scripts/cli-tools.ts')).runDoctor(rest);
     break;
   case 'hook':
     await (await import('../scripts/cozy-hook.ts')).runHook(rest);
@@ -34,7 +34,7 @@ switch (cmd) {
 Usage:
   cozy-harness                 start the dashboard on http://127.0.0.1:4318
   cozy-harness setup [--claude] [--codex] [--antigravity] [--dry-run]
-  cozy-harness doctor
+  cozy-harness doctor [--probe]
   cozy-harness --version`);
     process.exit(cmd === 'help' || cmd === '--help' || cmd === '-h' ? 0 : 1);
 }

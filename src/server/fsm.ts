@@ -239,6 +239,14 @@ export class KitchenHarnessState {
 
   applyEvent(event: HarnessHookEvent, synthetic = false): AgentChefSlot | null {
     const now = event.timestamp ?? Date.now();
+    if (event.kind === 'turn_end' && event.taskId) {
+      const existing = [...this.servedDishes.values()].find(dish =>
+        dish.chefId === event.sessionId && dish.taskId === event.taskId && !!dish.synthetic === synthetic);
+      if (existing) {
+        if (event.checks) existing.checks = event.checks;
+        return this.slots.get(event.sessionId) ?? null;
+      }
+    }
     if (event.kind === 'session_end') {
       const existing = this.slots.get(event.sessionId);
       if (existing) {
@@ -325,8 +333,14 @@ export class KitchenHarnessState {
         transition('done', 'plate', finalSummary, null);
         const lastAt = this.lastDishAt.get(slot.id) ?? -Infinity;
         // Subagents roll up into parent logs instead of flooding the central hub.
-        if (!slot.parentId && prevState !== 'done' && now - lastAt > DUPLICATE_DISH_WINDOW_MS) {
-          this.plateServedDish(slot, cleanSummary, now, synthetic);
+        if (!slot.parentId && (event.taskId || (prevState !== 'done' && now - lastAt > DUPLICATE_DISH_WINDOW_MS))) {
+          // The transcript watcher may have reported the same completion before the richer hook.
+          const recent = event.taskId && prevState === 'done' && now >= lastAt && now - lastAt <= DUPLICATE_DISH_WINDOW_MS
+            ? [...this.servedDishes.values()].find(d => d.chefId === slot.id && d.completedAt === lastAt && !d.taskId)
+            : undefined;
+          const dish = recent ?? this.plateServedDish(slot, cleanSummary, now, synthetic);
+          if (event.taskId) dish.taskId = event.taskId;
+          if (event.checks) dish.checks = event.checks;
           this.lastDishAt.set(slot.id, now);
         }
         this.turnStartRunningMs.set(slot.id, slot.runningMs);

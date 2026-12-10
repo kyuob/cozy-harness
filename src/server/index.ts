@@ -148,9 +148,15 @@ const listen = () => Bun.serve({
     }
 
     if (url.pathname === '/api/hook' && req.method === 'POST') {
-      const parsed = await readJsonBody<HarnessHookEvent>(req);
+      const parsed = await readJsonBody<HarnessHookEvent | { kind: 'probe'; nonce: string }>(req);
       if (!parsed.ok) return Response.json({ ok: false, error: parsed.error }, { status: parsed.status });
       const body = parsed.data;
+      if (body?.kind === 'probe') {
+        if (typeof body.nonce !== 'string' || !/^[a-f0-9-]{36}$/.test(body.nonce)) {
+          return Response.json({ error: 'Invalid probe nonce' }, { status: 400 });
+        }
+        return Response.json({ probe: body.nonce });
+      }
       if (typeof body?.sessionId !== 'string' || !body.sessionId.trim() || body.sessionId.length > 128) {
         return Response.json({ ok: false, error: 'Valid sessionId is required' }, { status: 400 });
       }
@@ -172,6 +178,16 @@ const listen = () => Bun.serve({
           return Response.json({ ok: false, error: 'Invalid timestamp' }, { status: 400 });
         }
       }
+      if (body.taskId !== undefined && (body.kind !== 'turn_end' || typeof body.taskId !== 'string' ||
+          !body.taskId.trim() || body.taskId.length > 128)) {
+        return Response.json({ error: 'Expected a taskId on turn_end' }, { status: 400 });
+      }
+      if (body.checks !== undefined && (!body.taskId || !Array.isArray(body.checks) || body.checks.length > 32 ||
+          !body.checks.every(c => c && typeof c.name === 'string' && c.name.trim() && c.name.length <= 160 &&
+            ['passed', 'failed', 'stale'].includes(c.status)))) {
+        return Response.json({ error: 'Expected a taskId and valid verification checks' }, { status: 400 });
+      }
+      if (body.checks) body.checks = body.checks.map(({ name, status }) => ({ name, status }));
       state.applyEvent(body, false);
       persistAndBroadcast();
       return Response.json({ ok: true });

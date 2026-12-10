@@ -69,6 +69,8 @@ async function sendHook(args: string[]): Promise<void> {
 
   const event: HarnessHookEvent = {
     sessionId,
+    taskId: asString(input.taskId),
+    checks: input.checks as HarnessHookEvent['checks'],
     provider,
     kind,
     toolName: values.tool ?? asString(input.toolName) ?? asString(input.tool_name) ?? asString(asObject(input.toolCall).name),
@@ -80,12 +82,26 @@ async function sendHook(args: string[]): Promise<void> {
     timestamp: typeof input.timestamp === 'number' && Number.isFinite(input.timestamp) ? input.timestamp : undefined,
   };
 
-  await fetch(hookUrl(), {
+  await postHook(event);
+}
+
+function postHook(payload: unknown) {
+  return fetch(hookUrl(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(event),
+    body: JSON.stringify(payload),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
+}
+
+export async function probeHook(): Promise<boolean> {
+  const nonce = crypto.randomUUID();
+  try {
+    const response = await postHook({ kind: 'probe', nonce });
+    return response.ok && (await response.json())?.probe === nonce;
+  } catch {
+    return false;
+  }
 }
 
 /** Read one hook event from stdin + flags and post it to the dashboard. Always exits 0 so agents never block. */
