@@ -103,6 +103,7 @@ export function createDioramaScene(
   callbacks: {
     onSelectChef(chefId: string): void;
     onSelectDish(dishId: string): void;
+    onEmptyClick(): void;
     onMoveChef?(themeId: string, slotKey: string, x: number, y: number, rev?: string): void;
     onLabels(chefLabels: LabelProjection[], dishLabels: LabelProjection[]): void;
   },
@@ -434,6 +435,8 @@ export function createDioramaScene(
     const bestChefId = clickedChefId ?? pickChefAt(e.clientX, e.clientY);
     if (bestChefId) {
       callbacks.onSelectChef(bestChefId);
+    } else {
+      callbacks.onEmptyClick();
     }
   });
 

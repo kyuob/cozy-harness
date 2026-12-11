@@ -75,6 +75,10 @@ async function sendHook(args: string[]): Promise<void> {
     kind,
     toolName: values.tool ?? asString(input.toolName) ?? asString(input.tool_name) ?? asString(asObject(input.toolCall).name),
     summary: values.summary ?? asString(input.summary),
+    detail: nativeKind === 'UserPromptSubmit' && typeof input.prompt === 'string'
+      ? { request: input.prompt.slice(0, 200) }
+      : nativeKind === 'Stop' && typeof input.last_assistant_message === 'string'
+        ? { report: input.last_assistant_message.slice(0, 200) } : undefined,
     name: asString(input.name),
     cwd: input.cwd === null ? null : asString(input.cwd),
     parentId: input.parentId === null ? null : asString(input.parentId),

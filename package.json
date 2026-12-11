@@ -1,6 +1,6 @@
 {
   "name": "cozy-harness",
-  "version": "0.5.0-beta.4",
+  "version": "0.5.0-beta.5",
   "description": "Cozy Harness — an open-source 2.5D Living Diorama AI agent harness with 5 switchable theme packs, live workstation animations, disk persistence, and Git evidence cards.",
   "license": "MIT",
   "repository": {

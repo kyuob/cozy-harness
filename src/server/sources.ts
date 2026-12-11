@@ -112,6 +112,32 @@ export function decodeTranscriptLine(line: string, provider: AgentProvider, sess
     return null;
   }
 
+  if (!asRecord(obj)) return null;
+  const event = decodeEvent(obj, provider, sessionId);
+  if (!event) return null;
+  const payload = asRecord(obj.payload);
+  const msg = asRecord(obj.message) ?? payload ?? obj;
+  const role = msg.role ?? obj.type;
+  const kind = msg.type;
+  // Only extract visible messages; tool output and reasoning can contain private data.
+  const content = msg.content;
+  const text = typeof content === 'string' ? content : Array.isArray(content)
+    ? content.map(asRecord).filter(b => b && ['text', 'input_text', 'output_text'].includes(String(b.type)))
+      .map(b => b!.text).filter(t => typeof t === 'string').join(' ') : '';
+  if (kind === 'user_message' && typeof msg.message === 'string') event.detail = { request: msg.message };
+  else if ((kind === 'task_complete' || kind === 'turn_complete') && typeof msg.last_agent_message === 'string')
+    event.detail = { report: msg.last_agent_message };
+  else if (role === 'user' && text && event.kind === 'turn_start' && !obj.isMeta && !text.trimStart().startsWith('<environment_context>'))
+    event.detail = { request: text };
+  else if ((role === 'assistant' || role === 'model' || kind === 'agent_message') && msg.channel !== 'analysis') {
+    const visible = text || (kind === 'agent_message' && typeof msg.message === 'string' ? msg.message : '');
+    if (visible) event.detail = msg.phase === 'final_answer' || msg.channel === 'final' || event.kind === 'turn_end'
+      ? { report: visible } : { activity: visible };
+  }
+  return event;
+}
+
+function decodeEvent(obj: Record<string, unknown>, provider: AgentProvider, sessionId: string): HarnessHookEvent | null {
   // 1. Unwrap Codex CLI nested envelopes (`session_meta` / `response_item` / `event_msg` with `payload`).
   const topType = String(obj.type ?? '').toLowerCase();
   const payload = asRecord(obj.payload);
@@ -137,6 +163,7 @@ export function decodeTranscriptLine(line: string, provider: AgentProvider, sess
     if (pType === 'task_complete' || pType === 'turn_complete') {
       return { sessionId, provider, kind: 'turn_end', summary: 'Order up! Served on the buffet ✨' };
     }
+    if (pType === 'user_message' || pType === 'agent_message') return { sessionId, provider, kind: 'turn_start' };
     if (pType === 'agent_reasoning' || pType === 'task_started' || pType === 'message') {
       return { sessionId, provider, kind: 'turn_start', summary: 'Planning next step…' };
     }
@@ -199,6 +226,36 @@ export function decodeTranscriptLine(line: string, provider: AgentProvider, sess
   return null;
 }
 
+// On attachment the user's request can precede megabytes of tool output.
+function previousRequest(entry: WatchedFile, end: number): string | undefined {
+  const floor = Math.max(0, end - 32 * 1024 * 1024);
+  let fd: number | undefined;
+  try {
+    fd = openSync(entry.path, 'r');
+    const block = Buffer.allocUnsafe(256 * 1024);
+    let suffix = Buffer.alloc(0);
+    while (end > floor) {
+      const size = Math.min(block.length, end - floor);
+      end -= size;
+      const count = readSync(fd, block, 0, size, end);
+      const bytes = Buffer.concat([block.subarray(0, count), suffix]);
+      let limit = bytes.length;
+      while (limit > 0) {
+        const newline = bytes.lastIndexOf(10, limit - 1);
+        if (newline < 0 && end > 0) break;
+        const line = bytes.subarray(newline + 1, limit).toString('utf8');
+        if (line.includes('"user') && line.length < 256 * 1024) {
+          const request = decodeTranscriptLine(line, entry.provider, entry.sessionId)?.detail?.request;
+          if (request) return request;
+        }
+        limit = newline;
+      }
+      suffix = Buffer.from(bytes.subarray(0, Math.max(0, Math.min(limit, block.length))));
+    }
+  } catch { /* The provider may rotate a transcript while it is being read. */ }
+  finally { if (fd !== undefined) closeSync(fd); }
+}
+
 export class LocalSessionWatcher {
   private readonly watched = new Map<string, WatchedFile>();
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -248,7 +305,7 @@ export class LocalSessionWatcher {
           path: item.path,
           provider: item.provider,
           sessionId: item.sessionId,
-          offset: Math.max(0, item.size - 8192),
+          offset: Math.max(0, item.size - 65_536),
           partial: '',
           decoder: new StringDecoder('utf8'),
           lastSeenAt: now,
@@ -263,6 +320,7 @@ export class LocalSessionWatcher {
       }
       if (item.size === entry.offset) continue;
 
+      const initialOffset = entry.offset;
       const res = this.readRange(item.path, entry.offset, entry.decoder);
       if (!res) continue;
       entry.offset = res.nextOffset;
@@ -273,10 +331,16 @@ export class LocalSessionWatcher {
       // Hold back any incomplete trailing line until the agent finishes writing `\n`.
       entry.partial = endsWithNewline ? '' : (rawLines.pop() ?? '');
 
-      const lines = isInitialAttach ? rawLines.filter(Boolean).slice(-8) : rawLines;
-      for (const line of lines) {
-        const ev = decodeTranscriptLine(line, entry.provider, entry.sessionId);
-        if (!ev) continue;
+      const lines = isInitialAttach ? rawLines.filter(Boolean) : rawLines;
+      const events = lines.map(line => decodeTranscriptLine(line, entry.provider, entry.sessionId)).filter(ev => ev !== null);
+      if (isInitialAttach && initialOffset && !events.some(ev => ev.detail?.request)) {
+        const request = previousRequest(entry, initialOffset);
+        if (request) {
+          this.state.applyEvent({sessionId: entry.sessionId, provider: entry.provider, kind: 'session_start', detail: {request}});
+          changed = true;
+        }
+      }
+      for (const ev of events) {
         // On initial attach, avoid replaying historical turn_end into phantom completed dishes.
         if (isInitialAttach && ev.kind === 'turn_end') {
           this.state.applyEvent({ ...ev, kind: 'session_start', summary: 'Standing by at station' }, false);

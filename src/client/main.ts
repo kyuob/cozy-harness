@@ -167,6 +167,14 @@ const scene = createDioramaScene($<HTMLCanvasElement>('kitchen-canvas'), {
     scene.focusDish(dishId);
     renderInspector();
   },
+  onEmptyClick() {
+    selectedChefId = null;
+    selectedDishId = null;
+    renderInspector();
+    if (drawerOpen) setDrawer(false);
+    if (workspacePanel.isOpen()) workspacePanel.setOpen(false);
+    if (themeMenuOpen) setThemeMenuOpen(false);
+  },
   async onMoveChef(themeId, slotKey, x, y, rev) {
     const response = await safeFetch('/api/chef-positions', {
       method: 'POST',
@@ -417,7 +425,7 @@ function buildChefRow(chef: AgentChefSlot): HTMLButtonElement {
     el('strong', undefined, `${st.icon} ${chef.name}`),
     el('span', 'roster-tag', liveTag),
   );
-  const subParts = [chef.summary];
+  const subParts = [chef.detail?.request || chef.detail?.activity || chef.summary];
   if (chef.currentTool) subParts.push(`Tool: ${chef.currentTool}`);
   if (chef.cwd) subParts.push(chef.cwd.split('/').slice(-2).join('/'));
   btn.append(top, el('div', 'roster-sub', subParts.join(' · ')));
@@ -536,6 +544,18 @@ function renderBoard(): void {
   }));
 }
 
+function sessionDetailRows(detail: AgentChefSlot['detail']): HTMLElement[] {
+  const labels = lang === 'ko' ? ['요청받은 일', '최근 활동', '마지막으로 보고한 결과']
+    : ['Request', 'Recent activity', 'Last reported result'];
+  const values = [detail?.request, detail?.activity, detail?.report];
+  return labels.map((label, i) => {
+    const row = el('div');
+    row.append(el('strong', undefined, label), document.createTextNode(' · ' +
+      (values[i] || (lang === 'ko' ? '기록 없음' : 'Not recorded'))));
+    return row;
+  });
+}
+
 function renderInspector(): void {
   const card = $('chef-inspector');
   const actionsEl = $('insp-actions');
@@ -558,7 +578,7 @@ function renderInspector(): void {
       : `Turn ${secs}s${dish.cwd ? ` · ${dish.cwd}` : ''}`;
 
     // Build evidence box (branch, toolsUsed, changedFiles, VS Code link)
-    const evNodes: HTMLElement[] = [];
+    const evNodes = sessionDetailRows(dish.detail);
     if (dish.taskId) evNodes.push(el('div', undefined, `${lang === 'ko' ? '작업' : 'Task'} · ${dish.taskId}`));
     if (dish.checks?.length) {
       const labels = lang === 'ko'
@@ -611,7 +631,7 @@ function renderInspector(): void {
     : (lang === 'ko' ? '현재 대기/마무리 단계' : 'Standing by');
   $('insp-tool').textContent = chef.cwd ? `${toolLine} · ${chef.cwd}` : toolLine;
 
-  const chefEvNodes: HTMLElement[] = [];
+  const chefEvNodes = sessionDetailRows(chef.detail);
   // Direct VS Code workspace jump for active agents with a real local cwd
   if (chef.cwd && (chef.cwd.startsWith('/') || /^[A-Za-z]:[\\/]/.test(chef.cwd))) {
     const normalizedPath = chef.cwd.replace(/\\/g, '/');
@@ -794,9 +814,7 @@ document.addEventListener('keydown', (e) => {
       selectedDishId = null;
       renderInspector();
     } else if (drawerOpen) {
-      drawerOpen = false;
-      $('kitchen-drawer').classList.add('hidden');
-      $('btn-toggle-drawer').classList.remove('active');
+      setDrawer(false);
     }
     return;
   }
@@ -833,7 +851,9 @@ function setLabels(on: boolean): void {
 }
 
 function setDrawer(on: boolean): void {
+  if (on && isCompact && workspacePanel.isOpen()) workspacePanel.setOpen(false);
   drawerOpen = on;
+  $('btn-compact-board').setAttribute('aria-expanded', String(on));
   $('kitchen-drawer').classList.toggle('hidden', !drawerOpen);
   $('btn-toggle-drawer').classList.toggle('active', drawerOpen);
 }
@@ -845,7 +865,7 @@ $('btn-alerts').onclick = () => {
 };
 renderAlertButton();
 
-$('btn-toggle-drawer').onclick = () => {
+$('btn-compact-board').onclick = $('btn-toggle-drawer').onclick = () => {
   setDrawer(!drawerOpen);
 };
 
@@ -859,6 +879,7 @@ $('btn-lang').onclick = () => {
   lang = lang === 'ko' ? 'en' : 'ko';
   document.documentElement.lang = lang;
   workspacePanel.setLanguage(lang);
+  $('btn-compact-board').setAttribute('aria-label', lang === 'ko' ? '주문표' : 'Task Board');
   $('btn-lang').textContent = lang.toUpperCase();
   $('btn-toggle-labels').textContent = lang === 'ko' ? '🏷️ 이름표' : '🏷️ Labels';
   $('btn-toggle-drawer').textContent = lang === 'ko' ? '📋 주문표' : '📋 Tasks';
@@ -875,7 +896,7 @@ $('btn-lang').onclick = () => {
   if (snapshot) applySnapshot(snapshot);
 };
 
-setBoardTab('served');
+setBoardTab(isCompact ? 'cooking' : 'served');
 
 // ?compact=1 (used by the macOS menu bar popover): diorama only, no header or station bar.
 if (isCompact) document.body.classList.add('compact');

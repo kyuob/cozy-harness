@@ -193,6 +193,8 @@ const listen = () => Bun.serve({
         return Response.json({ error: 'Expected a taskId and valid verification checks' }, { status: 400 });
       }
       if (body.checks) body.checks = body.checks.map(({ name, status }) => ({ name, status }));
+      const field = body.kind === 'turn_start' ? 'request' : body.kind === 'turn_end' ? 'report' : 'activity';
+      if (body.summary && !body.detail) body.detail = { [field]: body.summary };
       state.applyEvent(body, false);
       persistAndBroadcast();
       return Response.json({ ok: true });

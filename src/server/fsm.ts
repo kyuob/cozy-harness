@@ -244,6 +244,11 @@ export class KitchenHarnessState {
         dish.chefId === event.sessionId && dish.taskId === event.taskId && !!dish.synthetic === synthetic);
       if (existing) {
         if (event.checks) existing.checks = event.checks;
+        const report = sanitizeText(event.detail?.report ?? event.summary, MAX_SUMMARY_LEN);
+        if (report) {
+          existing.detail = { ...existing.detail, report };
+          existing.summary = report;
+        }
         return this.slots.get(event.sessionId) ?? null;
       }
     }
@@ -265,6 +270,17 @@ export class KitchenHarnessState {
 
     const cleanSummary = sanitizeText(event.summary, MAX_SUMMARY_LEN);
     const cleanTool = sanitizeText(event.toolName, 64);
+
+    const request = sanitizeText(event.detail?.request, MAX_SUMMARY_LEN);
+    const activity = sanitizeText(event.detail?.activity, MAX_SUMMARY_LEN);
+    const report = sanitizeText(event.detail?.report, MAX_SUMMARY_LEN);
+    if (prevState === 'done' && event.kind === 'turn_start' && !report) slot.detail = undefined;
+    if (request && (slot.detail?.request !== request || prevState === 'done')) slot.detail = { request };
+    if (activity || report || cleanTool) {
+      slot.detail = { ...slot.detail };
+      if (activity || cleanTool) slot.detail.activity = activity ?? cleanTool;
+      if (report) slot.detail.report = report;
+    }
 
     const transition = (state: ActivityState, action: CookingAction, summary: string, tool: string | null = slot.currentTool) => {
       if (slot.state !== state) slot.stateStartedAt = now;
@@ -329,7 +345,7 @@ export class KitchenHarnessState {
         this.pushLog(slot, slot.summary, now);
         break;
       case 'turn_end': {
-        const finalSummary = cleanSummary ?? 'Task completed';
+        const finalSummary = slot.detail?.report ?? cleanSummary ?? 'Task completed';
         transition('done', 'plate', finalSummary, null);
         const lastAt = this.lastDishAt.get(slot.id) ?? -Infinity;
         // Subagents roll up into parent logs instead of flooding the central hub.
@@ -338,7 +354,9 @@ export class KitchenHarnessState {
           const recent = event.taskId && prevState === 'done' && now >= lastAt && now - lastAt <= DUPLICATE_DISH_WINDOW_MS
             ? [...this.servedDishes.values()].find(d => d.chefId === slot.id && d.completedAt === lastAt && !d.taskId)
             : undefined;
-          const dish = recent ?? this.plateServedDish(slot, cleanSummary, now, synthetic);
+          const dish = recent ?? this.plateServedDish(slot, slot.detail?.report ?? cleanSummary, now, synthetic);
+          if (slot.detail) dish.detail = { ...slot.detail };
+          if (slot.detail?.report) dish.summary = slot.detail.report;
           if (event.taskId) dish.taskId = event.taskId;
           if (event.checks) dish.checks = event.checks;
           this.lastDishAt.set(slot.id, now);

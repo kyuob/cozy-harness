@@ -42,7 +42,14 @@ export interface StationMeta {
   chefSpots: readonly [number, number, number][]; // [x, z, yaw]
 }
 
+export interface SessionDetail {
+  request?: string;
+  activity?: string;
+  report?: string;
+}
+
 export interface AgentChefSlot {
+  detail?: SessionDetail;
   id: string;
   name: string;
   provider: AgentProvider;
@@ -163,6 +170,7 @@ export interface VerificationCheck {
 }
 
 export interface ServedDish {
+  detail?: SessionDetail;
   taskId?: string;
   checks?: VerificationCheck[];
   id: string;
@@ -211,6 +219,7 @@ export interface KitchenSnapshot {
 }
 
 export interface HarnessHookEvent {
+  detail?: SessionDetail;
   taskId?: string;
   checks?: VerificationCheck[];
   sessionId: string;

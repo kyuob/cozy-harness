@@ -509,7 +509,7 @@ body.compact .topbar,
 body.compact #station-bar {
   display: none !important;
 }
-/* Task board inside the popover (menu bar → Task Board): a narrower panel hugging the right edge */
+/* Task board inside the popover (upper-left button): a narrower panel hugging the right edge */
 body.compact .drawer {
   top: 8px;
   right: 8px;
@@ -517,7 +517,7 @@ body.compact .drawer {
   width: min(300px, calc(100vw - 16px));
 }
 
-.workspace-compact-toggle { display: none; }
+.board-compact-toggle { display: none; }
 .workspace-panel[hidden] { display: none; }
 .workspace-panel {
   --workspace-line: #293548;
@@ -587,7 +587,7 @@ body.compact .drawer {
 .workspace-progress:last-child { margin-bottom: 0; }
 .workspace-progress progress { display: block; width: 100%; height: 6px; accent-color: #9c83ef; }
 
-body.compact .workspace-compact-toggle { display: block; position: absolute; top: 8px; left: 8px; z-index: 11; }
+body.compact .board-compact-toggle { display: block; position: absolute; top: 8px; left: 8px; z-index: 11; }
 body.compact .workspace-panel { inset: 8px auto 8px 8px; width: min(430px, calc(100% - 16px)); }
 @media (max-width: 580px) {
   .workspace-panel { top: 106px; }

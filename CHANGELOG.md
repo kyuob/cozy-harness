@@ -2,6 +2,12 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
+## [0.5.0-beta.5] — 2026-12-12
+
+- Live task rows preview the session request. Select an agent or a completed item to see the request, recent activity and last reported result when available.
+- Attaching to an ongoing session can recover an earlier request from the transcript. Request and result previews may appear in the local dashboard and saved completion cards.
+- Open the compact task board using the upper-left clipboard button. Click an empty part of the stage to dismiss the board and inspector. Dragging the scene still pans it.
+
 ## [0.5.0-beta.4] — 2026-12-11
 
 - **Workspace panel** (🗂️ button, `W`, menu bar → Workspace): agents, skills, rule file sizes, TODOs, hooks and optional `.ai-state` progress for the projects your live sessions are working in. Also in the compact popover.

@@ -372,10 +372,10 @@ describe('classifyToolToCookingAction', () => {
 describe('decodeTranscriptLine', () => {
   const lines: Array<[AgentProvider, string, Omit<HarnessHookEvent, 'sessionId' | 'provider'>]> = [
     ['claude', '{"type":"user","message":{"role":"user","content":"Fix the tests"}}', {
-      kind: 'turn_start', summary: 'New order received!',
+      kind: 'turn_start', summary: 'New order received!', detail: { request: 'Fix the tests' },
     }],
     ['claude', '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Checking files"}]}}', {
-      kind: 'turn_start', summary: 'Planning next step…',
+      kind: 'turn_start', summary: 'Planning next step…', detail: { activity: 'Checking files' },
     }],
     ['claude', '{"type":"tool_use","tool_name":"Read","input":{"file_path":"package.json"}}', {
       kind: 'tool_start', toolName: 'Read', summary: 'Running Read',
@@ -393,7 +393,7 @@ describe('decodeTranscriptLine', () => {
       kind: 'tool_end', summary: 'Inspecting tool result',
     }],
     ['antigravity', '{"role":"model","content":"Planning"}', {
-      kind: 'turn_start', summary: 'Planning next step…',
+      detail: { activity: 'Planning' }, kind: 'turn_start', summary: 'Planning next step…',
     }],
     ['antigravity', '{"kind":"permission_request","toolName":"run_command"}', {
       kind: 'requires_action', toolName: 'run_command', summary: 'Waiting for human approval',
@@ -405,6 +405,7 @@ describe('decodeTranscriptLine', () => {
       kind: 'tool_start', toolName: 'tool', summary: 'Running tool',
     }],
     ['claude', '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Editing"},{"type":"tool_use","id":"tu_1","name":"Edit"}]}}', {
+      detail: { activity: 'Editing' },
       kind: 'tool_start', toolName: 'Edit', summary: 'Running Edit',
     }],
     ['claude', '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu_1","content":"ok"}]}}', {
@@ -429,6 +430,7 @@ describe('decodeTranscriptLine', () => {
       kind: 'turn_end', summary: 'Order up! Served on the buffet ✨',
     }],
     ['claude', '{"type":"assistant","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"All done"}]}}', {
+      detail: { report: 'All done' },
       kind: 'turn_end', summary: 'Order up! Served on the buffet ✨',
     }],
     ['codex', '{"type":"function_call_output","call_id":"c2","output":"ok"}', {
@@ -445,4 +447,22 @@ describe('decodeTranscriptLine', () => {
     'ignores an empty, malformed, or unrelated line %p',
     (line) => expect(decodeTranscriptLine(line, 'codex', 'codex:example')).toBeNull(),
   );
+});
+
+test('the inspector keeps request, activity and final report separate across turns', () => {
+  const state = new KitchenHarnessState();
+  const ingest = (payload: Record<string, unknown>) => {
+    const ev = decodeTranscriptLine(JSON.stringify({type: 'event_msg', payload}), 'codex', 'local')!;
+    return state.applyEvent(ev);
+  };
+  ingest({type: 'user_message', message: 'Fix the diagram'});
+  ingest({type: 'agent_message', phase: 'commentary', message: 'Checking both arms'});
+  ingest({type: 'agent_reasoning', text: 'private reasoning'});
+  const final = ingest({type: 'task_complete', last_agent_message: 'Updated the diagram'});
+  const expected = {request: 'Fix the diagram', activity: 'Checking both arms', report: 'Updated the diagram'};
+  expect(final?.detail).toEqual(expected);
+  expect(state.snapshot().servedDishes[0]?.detail).toEqual(expected);
+  expect(ingest({type: 'user_message', message: 'Review the next panel'})?.detail)
+    .toEqual({request: 'Review the next panel'});
+  expect(state.snapshot().servedDishes[0]?.detail).toEqual(expected);
 });
