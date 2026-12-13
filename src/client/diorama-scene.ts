@@ -103,7 +103,7 @@ export function createDioramaScene(
   callbacks: {
     onSelectChef(chefId: string): void;
     onSelectDish(dishId: string): void;
-    onEmptyClick(): void;
+    onEmptyClick(doubleTap: boolean): void;
     onMoveChef?(themeId: string, slotKey: string, x: number, y: number, rev?: string): void;
     onLabels(chefLabels: LabelProjection[], dishLabels: LabelProjection[]): void;
   },
@@ -212,6 +212,7 @@ export function createDioramaScene(
   let savedPositions: ChefPositionMap = {};
   let dragId: number | null = null;
   let dragMoved = false;
+  let lastEmptyTap: PointerEvent | null = null;
   let draggingChefId: string | null = null;
   let chefDragActive = false;
   let dragStartX = 0;
@@ -377,6 +378,8 @@ export function createDioramaScene(
   canvas.addEventListener('pointerup', (e) => {
     if (dragId !== e.pointerId) return;
     dragId = null;
+    const previous = lastEmptyTap;
+    lastEmptyTap = null;
 
     if (draggingChefId && chefDragActive) {
       const actor = chefActors.get(draggingChefId);
@@ -436,11 +439,16 @@ export function createDioramaScene(
     if (bestChefId) {
       callbacks.onSelectChef(bestChefId);
     } else {
-      callbacks.onEmptyClick();
+      const doubleTap = previous !== null && previous.pointerType === e.pointerType
+        && e.timeStamp - previous.timeStamp <= 350
+        && Math.hypot(e.clientX - previous.clientX, e.clientY - previous.clientY) <= 20;
+      if (!doubleTap) lastEmptyTap = e;
+      callbacks.onEmptyClick(doubleTap);
     }
   });
 
   canvas.addEventListener('pointercancel', (e) => {
+    lastEmptyTap = null;
     if (dragId === e.pointerId) {
       dragId = null;
       draggingChefId = null;
@@ -450,6 +458,7 @@ export function createDioramaScene(
   });
 
   canvas.addEventListener('wheel', (e) => {
+    lastEmptyTap = null;
     e.preventDefault();
     targetZoom = THREE.MathUtils.clamp(targetZoom * (1 - Math.sign(e.deltaY) * 0.12), 0.92, 2.5);
     clampPan();

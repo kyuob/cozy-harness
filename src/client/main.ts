@@ -167,7 +167,11 @@ const scene = createDioramaScene($<HTMLCanvasElement>('kitchen-canvas'), {
     scene.focusDish(dishId);
     renderInspector();
   },
-  onEmptyClick() {
+  onEmptyClick(doubleTap) {
+    if (doubleTap) {
+      scene.focusStation('overview');
+      highlightStation('overview');
+    }
     selectedChefId = null;
     selectedDishId = null;
     renderInspector();

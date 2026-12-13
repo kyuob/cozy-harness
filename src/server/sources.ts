@@ -42,12 +42,26 @@ export function discoverRecentTranscripts(now = Date.now()): Array<{ path: strin
   const found: Array<{ path: string; provider: AgentProvider; sessionId: string; mtimeMs: number; size: number }> = [];
 
   // 1. Antigravity CLI (~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl)
-  const agyBrain = join(home, '.gemini', 'antigravity-cli', 'brain');
-  if (existsSync(agyBrain)) {
+  //    and Orca-managed Antigravity sessions (~/Library/Application Support/orca/agy-sessions/<hash>/brain/<id>/...)
+  const agyBrains: string[] = [join(home, '.gemini', 'antigravity-cli', 'brain')];
+  for (const orcaSessions of [
+    join(home, 'Library', 'Application Support', 'orca', 'agy-sessions'),
+    join(home, '.config', 'orca', 'agy-sessions'),
+  ]) {
+    if (!existsSync(orcaSessions)) continue;
+    for (const sessionDir of safeReaddir(orcaSessions)) {
+      agyBrains.push(join(orcaSessions, sessionDir, 'brain'));
+    }
+  }
+  const seenAgy = new Set<string>();
+  for (const agyBrain of agyBrains) {
+    if (!existsSync(agyBrain)) continue;
     for (const convId of safeReaddir(agyBrain)) {
       const logPath = join(agyBrain, convId, '.system_generated', 'logs', 'transcript.jsonl');
+      if (seenAgy.has(logPath)) continue;
       const st = safeStat(logPath);
       if (st && st.isFile() && now - st.mtimeMs <= RECENCY_WINDOW_MS) {
+        seenAgy.add(logPath);
         found.push({ path: logPath, provider: 'antigravity', sessionId: `agy:${convId.slice(0, 8)}`, mtimeMs: st.mtimeMs, size: st.size });
       }
     }

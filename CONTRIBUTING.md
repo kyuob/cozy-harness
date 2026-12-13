@@ -26,3 +26,13 @@ bun test tests
 4. Check placement with `bun run theme:preview <id> --grid` (writes `_preview/<id>.png`).
 5. Fill in `CREDITS.md` with asset provenance and license, and keep the pack under **8 MB**.
 6. Run `bun run theme:validate` and visually inspect anchors/zones at `http://127.0.0.1:4318/?debug=stage`.
+
+## Publishing a beta to npm
+
+From the repository root, publish with the `beta` tag first. Promote the same version to `latest` only after publication succeeds. When giving a maintainer the release command, use the literal version from `package.json` in place of `<version>`.
+
+```sh
+npm publish --tag beta && npm dist-tag add cozy-harness@<version> latest
+```
+
+Replace `<version>` before running the command. Verify both tags with `npm view cozy-harness dist-tags`. If the version was already published, check its tags and add only the missing tag.

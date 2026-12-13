@@ -126,3 +126,18 @@ test('doctor probes without creating activity and task evidence survives restart
     await server.exited;
   }
 }, 15000);
+
+test('discovers Orca-managed Antigravity session transcripts', () => {
+  const env = isolatedEnv();
+  const logDir = join(env.HOME, 'Library', 'Application Support', 'orca', 'agy-sessions', 'sesshash01', 'brain', '546eaa41-test-conv', '.system_generated', 'logs');
+  mkdirSync(logDir, { recursive: true });
+  const logPath = join(logDir, 'transcript.jsonl');
+  writeFileSync(logPath, JSON.stringify({ type: 'user', text: 'hello' }) + '\n');
+  const script = `import { discoverRecentTranscripts } from './src/server/sources.ts'; console.log(JSON.stringify(discoverRecentTranscripts()));`;
+  const run = Bun.spawnSync([process.execPath, '-e', script], { env, stdout: 'pipe', stderr: 'pipe' });
+  expect(run.exitCode).toBe(0);
+  const found = JSON.parse(run.stdout.toString()) as Array<{ path: string; provider: string; sessionId: string }>;
+  const hit = found.find(entry => entry.path === logPath);
+  expect(hit?.provider).toBe('antigravity');
+  expect(hit?.sessionId).toBe('agy:546eaa41');
+});
