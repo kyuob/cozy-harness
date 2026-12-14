@@ -2,6 +2,11 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
+## [0.5.0-beta.6] — 2026-12-14
+
+- Discover Orca-managed Antigravity session transcripts (`~/Library/Application Support/orca/agy-sessions/*/brain` and `~/.config/orca/agy-sessions/*/brain`) alongside `~/.gemini/antigravity-cli/brain`.
+- Double-tap an empty area of the diorama stage to reset the camera to overview.
+
 ## [0.5.0-beta.5] — 2026-12-12
 
 - Live task rows preview the session request. Select an agent or a completed item to see the request, recent activity and last reported result when available.
