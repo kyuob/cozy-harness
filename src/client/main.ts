@@ -11,6 +11,7 @@ import {
 import { createDioramaScene, type LabelProjection } from './diorama-scene.ts';
 import { currentCustomPosition } from '../shared/positions.ts';
 import { alertActions, nextAlertMode, parseAlertMode, type AlertMode } from '../shared/alerts.ts';
+import { createBanterEngine, type BanterBubble } from '../shared/banter.ts';
 import { createWorkspacePanel } from './workspace-panel.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -32,6 +33,16 @@ let showLabels = false;
 let prevWaitingCount = 0;
 let alertMode: AlertMode = 'sound';
 try { alertMode = parseAlertMode(localStorage.getItem('cozy_harness_alerts')); } catch {}
+const BANTER_KEY = 'cozy_harness_banter';
+let showBanter = !isCompact;
+try {
+  const saved = localStorage.getItem(BANTER_KEY);
+  if (saved === 'on' || saved === 'off') showBanter = saved === 'on';
+} catch {}
+let banter = createBanterEngine();
+let bubbles: readonly BanterBubble[] = [];
+const bubbleEls = new Map<string, { bubble: BanterBubble; el: HTMLDivElement }>();
+const bubbleLayer = $('chef-bubbles');
 
 const labelEls = new Map<string, { el: HTMLButtonElement; ico: HTMLSpanElement; name: HTMLSpanElement; key: string }>();
 const dishLabelEls = new Map<string, { el: HTMLButtonElement; ico: HTMLSpanElement; name: HTMLSpanElement; key: string }>();
@@ -395,6 +406,36 @@ function updateFloatingLabels(projections: LabelProjection[], dishProjections: L
       dishLabelEls.delete(id);
     }
   }
+
+  updateBubbles(projections);
+}
+
+function updateBubbles(projections: LabelProjection[]): void {
+  for (const [id, entry] of bubbleEls) {
+    if (!bubbles.includes(entry.bubble) || !projections.some((p) => p.id === id && p.visible)) {
+      entry.el.remove();
+      bubbleEls.delete(id);
+    }
+  }
+  if (bubbles.length === 0) return;
+
+  const stageWidth = bubbleLayer.clientWidth;
+  for (const bubble of bubbles) {
+    const p = projections.find((projection) => projection.id === bubble.chefId && projection.visible);
+    if (!p) continue;
+    let entry = bubbleEls.get(bubble.chefId);
+    if (!entry) {
+      const node = el('div', 'chef-bubble', bubble.text);
+      bubbleLayer.appendChild(node);
+      entry = { bubble, el: node };
+      bubbleEls.set(bubble.chefId, entry);
+    }
+    const halfWidth = entry.el.offsetWidth / 2;
+    const x = Math.max(8 + halfWidth, Math.min(p.x, stageWidth - 8 - halfWidth));
+    const pillVisible = labelEls.get(p.id)?.el.style.display === 'flex';
+    const y = p.y - 8 - (pillVisible ? 32 : 0);
+    entry.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+  }
 }
 
 function renderStationBar(): void {
@@ -666,6 +707,7 @@ function renderInspector(): void {
 
 function applySnapshot(next: KitchenSnapshot): void {
   snapshot = next;
+  if (showBanter) bubbles = banter.onSnapshot(next, Date.now(), lang);
   if (next.chefPositions) scene.syncChefPositions(next.chefPositions);
   scene.syncChefs(next.chefs);
   scene.syncDishes(next.servedDishes);
@@ -770,7 +812,8 @@ function renderShortcutsModal(): void {
     ['드래그', '캐릭터 위치 이동 (자동 저장)', 'Drag chef to reposition (auto-saved)'],
     ['T', '다음 테마로 전환', 'Cycle theme'],
     ['L', '이름표 켜기 / 끄기', 'Toggle nameplates'],
-    ['B', '주문표 열기 / 닫기', 'Toggle task board'],
+    ['B', '말풍선 켜기 / 끄기', 'Toggle banter'],
+    ['Shift+B', '주문표 열기 / 닫기', 'Toggle task board'],
     ['W', '워크스페이스 열기 / 닫기', 'Toggle workspace'],
     ['1 / 2', 'Live (실제 에이전트) / Demo (구경용 가짜 직원)', 'Live (real agents) / Demo (simulated staff)'],
     ['0', '전체 디오라마 시점', 'Reset overview camera'],
@@ -835,8 +878,9 @@ document.addEventListener('keydown', (e) => {
     if (next) selectTheme(next.id);
   } else if (k === 'l') {
     setLabels(!showLabels);
-  } else if (k === 'b') {
-    setDrawer(!drawerOpen);
+  } else if (k === 'b' && !e.repeat) {
+    if (e.shiftKey) setDrawer(!drawerOpen);
+    else toggleBanter();
   } else if (k === 'w' && !helpOpen && !e.repeat) {
     workspacePanel.setOpen(!workspacePanel.isOpen(), true);
   } else if (k === '1') {
@@ -854,6 +898,27 @@ function setLabels(on: boolean): void {
   $('btn-toggle-labels').classList.toggle('active', showLabels);
 }
 
+function renderBanterButton(): void {
+  const button = $('btn-toggle-banter');
+  button.textContent = lang === 'ko' ? '💬 말풍선' : '💬 Banter';
+  button.classList.toggle('active', showBanter);
+  button.setAttribute('aria-pressed', String(showBanter));
+}
+
+function toggleBanter(): void {
+  showBanter = !showBanter;
+  try { localStorage.setItem(BANTER_KEY, showBanter ? 'on' : 'off'); } catch {}
+  if (showBanter && snapshot) {
+    bubbles = banter.onSnapshot(snapshot, Date.now(), lang);
+  } else {
+    banter = createBanterEngine();
+    bubbles = [];
+    bubbleLayer.replaceChildren();
+    bubbleEls.clear();
+  }
+  renderBanterButton();
+}
+
 function setDrawer(on: boolean): void {
   if (on && isCompact && workspacePanel.isOpen()) workspacePanel.setOpen(false);
   drawerOpen = on;
@@ -863,6 +928,11 @@ function setDrawer(on: boolean): void {
 }
 
 $('btn-toggle-labels').onclick = () => setLabels(!showLabels);
+$('btn-toggle-banter').onclick = toggleBanter;
+renderBanterButton();
+setInterval(() => {
+  if (showBanter && snapshot) bubbles = banter.tick(Date.now(), lang);
+}, 1_000);
 
 $('btn-alerts').onclick = () => {
   void cycleAlertMode();
@@ -888,6 +958,7 @@ $('btn-lang').onclick = () => {
   $('btn-toggle-labels').textContent = lang === 'ko' ? '🏷️ 이름표' : '🏷️ Labels';
   $('btn-toggle-drawer').textContent = lang === 'ko' ? '📋 주문표' : '📋 Tasks';
   $('btn-toggle-workspace').textContent = lang === 'ko' ? '🗂️ 워크스페이스' : '🗂️ Workspace';
+  renderBanterButton();
   renderAlertButton();
   $('served-hint').textContent = getServedHintText();
   $('btn-ack-all').textContent = lang === 'ko' ? '✨ 모두 확인' : '✨ Ack All';

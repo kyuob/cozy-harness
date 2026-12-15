@@ -1,0 +1,66 @@
+{
+  "work_start": {
+    "default": {
+      "ko": ["앞치마 매고 시작!", "{tool} 도구 준비됐어요!"],
+      "en": ["Apron on. Let's get cooking!", "{tool} is ready to go!"]
+    },
+    "claude": {
+      "ko": ["재료부터 차근차근 챙길게요."],
+      "en": ["Ingredients first. One little step at a time."]
+    },
+    "codex": {
+      "ko": ["도마 준비 끝! 이제 손질할게요."],
+      "en": ["Board's ready. Time to chop!"]
+    },
+    "antigravity": {
+      "ko": ["작업대가 반짝! 이제 시작해요."],
+      "en": ["The counter's sparkling. Let's begin!"]
+    },
+    "gemini": {
+      "ko": ["양념 한 꼬집! 자, 시작해 볼까요?"],
+      "en": ["A pinch of spice. Here we go!"]
+    }
+  },
+  "done": {
+    "default": {
+      "ko": ["따끈할 때 받아 주세요!", "접시에 예쁘게 담았어요!"],
+      "en": ["Order up, still warm!", "All plated and ready for you!"]
+    }
+  },
+  "done_evidence": {
+    "default": {
+      "ko": ["검증 {checks}개 통과! 내놓을게요.", "파일 {files}개 손봤어요!"],
+      "en": ["Passed {checks}. Ready to serve!", "Tidied up {files}!"]
+    }
+  },
+  "error": {
+    "default": {
+      "ko": ["앗, 조금 꼬였어요. 어디서 막혔지?", "앗, 조리대에서 삐끗했어요."],
+      "en": ["Oops, a little tangle at my station.", "Oh crumbs, I hit a snag."]
+    }
+  },
+  "long_think": {
+    "default": {
+      "ko": ["어떤 순서가 좋을지 생각 중이에요.", "좋은 방법이 떠오를까? 조금만 더요."],
+      "en": ["Thinking through the recipe, one step at a time.", "Still mulling it over. Almost there!"]
+    }
+  },
+  "requires_action": {
+    "default": {
+      "ko": ["계속해도 될까요? 확인 부탁드려요."],
+      "en": ["May I go ahead? Please check when you can."]
+    }
+  },
+  "peer_react_done": {
+    "default": {
+      "ko": ["{peer}, 수고했어요!", "와, 벌써 접시에 담았네요!"],
+      "en": ["Nicely done, {peer}!", "Wow, already on the pass!"]
+    }
+  },
+  "peer_react_error": {
+    "default": {
+      "ko": ["{peer}, 괜찮아요. 잠깐 숨 돌려요.", "괜찮아요. 잠깐 숨 돌려도 돼요."],
+      "en": ["Take a breath, {peer}. You've got this.", "It's okay. Take a little breather."]
+    }
+  }
+}
