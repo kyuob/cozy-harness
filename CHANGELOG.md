@@ -2,6 +2,12 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
+## [0.5.0-beta.7] — 2026-12-15
+
+- **Character speech bubbles (Banter, Phase 1 + 1.5):** Client-only, zero-token bilingual (`ko`/`en`) speech bubbles driven by live/demo state transitions, real completion evidence (`changedFiles`, passed `checks`), delayed same-workspace peer reactions, and `requires_action` priority prompts.
+- **Relationship memory & daily recap:** Local `localStorage` memory tracks live provider-pair collaboration tiers (3 tiers + error rescue praise) and 7-day completion totals for a once-per-day first-visit recap conversation without polluting stats with demo activity.
+- **Controls:** Enabled by default in both the full dashboard and compact menu bar popover (`💬 말풍선 / Banter` toggle and `B` shortcut; `Shift+B` toggles the task board).
+
 ## [0.5.0-beta.6] — 2026-12-14
 
 - Discover Orca-managed Antigravity session transcripts (`~/Library/Application Support/orca/agy-sessions/*/brain` and `~/.config/orca/agy-sessions/*/brain`) alongside `~/.gemini/antigravity-cli/brain`.
