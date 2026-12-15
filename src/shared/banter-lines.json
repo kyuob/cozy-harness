@@ -57,10 +57,40 @@
       "en": ["Nicely done, {peer}!", "Wow, already on the pass!"]
     }
   },
+  "peer_react_done_t1": {
+    "default": {
+      "ko": ["오늘도 {peer}랑 호흡이 척척!", "오늘도 호흡이 척척!"],
+      "en": ["Nice teamwork again, {peer}!", "We're finding our rhythm!"]
+    }
+  },
+  "peer_react_done_t2": {
+    "default": {
+      "ko": ["역시 {peer}, 믿고 맡긴다 🐾", "역시 우리 콤비! 🐾"],
+      "en": ["I knew I could count on you, {peer}! 🐾", "That's my old kitchen partner! 🐾"]
+    }
+  },
+  "peer_react_rescue": {
+    "default": {
+      "ko": ["방금 에러 깔끔하게 살려냈네!"],
+      "en": ["Nice save on that error!"]
+    }
+  },
   "peer_react_error": {
     "default": {
       "ko": ["{peer}, 괜찮아요. 잠깐 숨 돌려요.", "괜찮아요. 잠깐 숨 돌려도 돼요."],
       "en": ["Take a breath, {peer}. You've got this.", "It's okay. Take a little breather."]
+    }
+  },
+  "daily_recap_lead": {
+    "default": {
+      "ko": ["지난번 {count}건, 파일 {files}개! ☕", "지난번에 {count}건 끝냈어요! ☕"],
+      "en": ["Last time: {count} done, {files}! ☕", "We finished {count} last time! ☕"]
+    }
+  },
+  "daily_recap_reply": {
+    "default": {
+      "ko": ["좋아, {peer}! 오늘도 차근차근 가보자 ✨", "좋아, 오늘도 차근차근 가보자 ✨"],
+      "en": ["Let's take it one step at a time today, {peer}!", "One step at a time again today! ✨"]
     }
   }
 }

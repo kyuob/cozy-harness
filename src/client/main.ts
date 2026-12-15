@@ -12,6 +12,7 @@ import { createDioramaScene, type LabelProjection } from './diorama-scene.ts';
 import { currentCustomPosition } from '../shared/positions.ts';
 import { alertActions, nextAlertMode, parseAlertMode, type AlertMode } from '../shared/alerts.ts';
 import { createBanterEngine, type BanterBubble } from '../shared/banter.ts';
+import { createBanterMemoryStore } from '../shared/banter-memory.ts';
 import { createWorkspacePanel } from './workspace-panel.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -34,12 +35,16 @@ let prevWaitingCount = 0;
 let alertMode: AlertMode = 'sound';
 try { alertMode = parseAlertMode(localStorage.getItem('cozy_harness_alerts')); } catch {}
 const BANTER_KEY = 'cozy_harness_banter';
-let showBanter = !isCompact;
+let showBanter = true;
 try {
   const saved = localStorage.getItem(BANTER_KEY);
   if (saved === 'on' || saved === 'off') showBanter = saved === 'on';
 } catch {}
-let banter = createBanterEngine();
+const banterMemory = createBanterMemoryStore({ storage: {
+  getItem: (key) => localStorage.getItem(key),
+  setItem: (key, value) => localStorage.setItem(key, value),
+} });
+let banter = createBanterEngine({ memory: banterMemory });
 let bubbles: readonly BanterBubble[] = [];
 const bubbleEls = new Map<string, { bubble: BanterBubble; el: HTMLDivElement }>();
 const bubbleLayer = $('chef-bubbles');
@@ -911,7 +916,7 @@ function toggleBanter(): void {
   if (showBanter && snapshot) {
     bubbles = banter.onSnapshot(snapshot, Date.now(), lang);
   } else {
-    banter = createBanterEngine();
+    banter = createBanterEngine({ memory: banterMemory });
     bubbles = [];
     bubbleLayer.replaceChildren();
     bubbleEls.clear();
