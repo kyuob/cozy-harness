@@ -36,10 +36,15 @@ let alertMode: AlertMode = 'sound';
 try { alertMode = parseAlertMode(localStorage.getItem('cozy_harness_alerts')); } catch {}
 const BANTER_KEY = 'cozy_harness_banter';
 let showBanter = true;
-try {
-  const saved = localStorage.getItem(BANTER_KEY);
-  if (saved === 'on' || saved === 'off') showBanter = saved === 'on';
-} catch {}
+const banterParam = urlParams.get('banter');
+if (banterParam === '1' || banterParam === '0') {
+  showBanter = banterParam === '1';
+} else {
+  try {
+    const saved = localStorage.getItem(BANTER_KEY);
+    if (saved === 'on' || saved === 'off') showBanter = saved === 'on';
+  } catch {}
+}
 const banterMemory = createBanterMemoryStore({ storage: {
   getItem: (key) => localStorage.getItem(key),
   setItem: (key, value) => localStorage.setItem(key, value),
@@ -910,18 +915,22 @@ function renderBanterButton(): void {
   button.setAttribute('aria-pressed', String(showBanter));
 }
 
-function toggleBanter(): void {
-  showBanter = !showBanter;
+function setBanter(on: boolean): void {
+  showBanter = on;
   try { localStorage.setItem(BANTER_KEY, showBanter ? 'on' : 'off'); } catch {}
   if (showBanter && snapshot) {
     bubbles = banter.onSnapshot(snapshot, Date.now(), lang);
-  } else {
+  } else if (!showBanter) {
     banter = createBanterEngine({ memory: banterMemory });
     bubbles = [];
     bubbleLayer.replaceChildren();
     bubbleEls.clear();
   }
   renderBanterButton();
+}
+
+function toggleBanter(): void {
+  setBanter(!showBanter);
 }
 
 function setDrawer(on: boolean): void {
@@ -987,6 +996,7 @@ if (urlParams.get('workspace') === '1') workspacePanel.setOpen(true);
 (window as unknown as { cozyHarness: unknown }).cozyHarness = {
   setTheme: (id: string) => selectTheme(id),
   setLabels: (on: boolean) => setLabels(Boolean(on)),
+  setBanter: (on: boolean) => setBanter(Boolean(on)),
   setBoard: (on: boolean) => setDrawer(Boolean(on)),
   setWorkspace: (on: boolean) => workspacePanel.setOpen(Boolean(on)),
 };
