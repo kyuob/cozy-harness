@@ -65,9 +65,12 @@
             </select>
             <label>사회자 <select id="council-moderator"></select></label>
           </div>
-          <label class="council-row">워크스페이스
-            <select id="council-workspace"><option value="">없음 (일반 질문)</option></select>
-          </label>
+          <div class="council-row">
+            <label style="flex:1;display:flex;align-items:center;gap:6px">워크스페이스
+              <select id="council-workspace" style="flex:1"><option value="">없음 (일반 질문)</option></select>
+            </label>
+            <button id="council-pick-workspace" class="glass-btn sm" type="button">+ 폴더</button>
+          </div>
           <textarea id="council-prompt" rows="3" maxlength="4000" aria-label="회의 질문" placeholder="함께 논의할 질문을 적어 주세요…"></textarea>
           <small id="council-hint"></small>
         </fieldset>

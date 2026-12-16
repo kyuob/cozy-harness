@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, extname, join, resolve, sep } from 'node:path';
 import type { ServerWebSocket } from 'bun';
 import {
@@ -127,6 +128,49 @@ const watcher = new LocalSessionWatcher(state, persistAndBroadcast);
 const simulator = new DemoKitchenSimulator(state, broadcast);
 
 
+const COUNCIL_WORKSPACES_FILE = join(homedir(), '.cozy-harness', 'council-workspaces.json');
+
+function loadSavedCouncilWorkspaces(): string[] {
+  try {
+    const parsed = JSON.parse(readFileSync(COUNCIL_WORKSPACES_FILE, 'utf8'));
+    return Array.isArray(parsed) ? parsed.filter((p): p is string => typeof p === 'string') : [];
+  } catch { return []; }
+}
+
+function saveCouncilWorkspace(dir: string): void {
+  const existing = loadSavedCouncilWorkspaces().filter(p => p !== dir);
+  const next = [dir, ...existing].slice(0, 12);
+  mkdirSync(join(homedir(), '.cozy-harness'), { recursive: true, mode: 0o700 });
+  writeFileSync(COUNCIL_WORKSPACES_FILE, JSON.stringify(next, null, 2), { mode: 0o600 });
+}
+
+function discoverCouncilWorkspaces() {
+  const home = homedir();
+  const seen = new Set<string>();
+  const list: Array<{ id: string; name: string; path: string }> = [];
+  const add = (rawPath: string, requireProjectMarker = false) => {
+    if (!rawPath || rawPath === '/' || rawPath === home) return;
+    try {
+      const real = realpathSync(rawPath);
+      if (real === '/' || real === home || seen.has(real)) return;
+      if (requireProjectMarker && !existsSync(join(real, '.git')) && !existsSync(join(real, 'package.json'))) return;
+      seen.add(real);
+      list.push({ id: real, name: basename(real) || real, path: real });
+    } catch { /* ignore missing/inaccessible paths */ }
+  };
+  for (const w of workspaces(state.snapshot(Date.now(), 'live').chefs)) add(w.path, false);
+  for (const p of loadSavedCouncilWorkspaces()) add(p, false);
+  add(process.cwd(), true);
+  return list.slice(0, 15);
+}
+
+function broadcastCouncilStatus() {
+  const data = encoder.encode(`event: status\ndata: ${JSON.stringify(council.status())}\n\n`);
+  for (const stream of streams) {
+    try { stream.enqueue(data); } catch { streams.delete(stream); }
+  }
+}
+
 const streams = new Set<ReadableStreamDefaultController<Uint8Array>>();
 const encoder = new TextEncoder();
 const council = new CouncilManager(event => {
@@ -134,15 +178,7 @@ const council = new CouncilManager(event => {
   for (const stream of streams) {
     try { stream.enqueue(data); } catch { streams.delete(stream); }
   }
-}, 2400, () => {
-  const known = workspaces(state.snapshot(Date.now(), 'live').chefs)
-    .map(({ id, name, path }) => ({ id: String(id), name, path }));
-  if (known.length) return known;
-  const cwd = process.cwd();
-  const home = process.env.HOME ?? '';
-  if (!cwd || cwd === '/' || cwd === home) return [];
-  return [{ id: 'cwd', name: basename(cwd) || cwd, path: cwd }];
-});
+}, 2400, discoverCouncilWorkspaces);
 
 function councilStream() {
   let stream: ReadableStreamDefaultController<Uint8Array>;
@@ -177,6 +213,29 @@ const listen = () => Bun.serve({
       }
       if (url.pathname === '/api/council/status' && req.method === 'GET') {
         return Response.json(council.status(), { headers: { 'Cache-Control': 'no-store' } });
+      }
+      if (url.pathname === '/api/council/pick-workspace' && req.method === 'POST') {
+        if (process.platform !== 'darwin') {
+          return Response.json({ ok: false, error: 'macOS에서만 폴더 선택 창을 지원합니다.' }, { status: 400 });
+        }
+        try {
+          const proc = Bun.spawn([
+            '/usr/bin/osascript', '-e',
+            'POSIX path of (choose folder with prompt "회의에서 참고할 프로젝트 폴더를 선택하세요")',
+          ], { stdout: 'pipe', stderr: 'pipe' });
+          const stdout = (await new Response(proc.stdout).text()).trim().replace(/\/+$/, '');
+          const code = await proc.exited;
+          if (code !== 0 || !stdout) return Response.json({ ok: false, cancelled: true });
+          const real = realpathSync(stdout);
+          if (real === '/' || real === homedir()) {
+            return Response.json({ ok: false, error: '루트나 홈 폴더 전체는 선택할 수 없어요.' }, { status: 400 });
+          }
+          saveCouncilWorkspace(real);
+          broadcastCouncilStatus();
+          return Response.json({ ok: true, workspace: { id: real, name: basename(real) || real, path: real } });
+        } catch {
+          return Response.json({ ok: false, error: '폴더를 선택할 수 없어요.' }, { status: 500 });
+        }
       }
       if (url.pathname === '/api/council/cancel' && req.method === 'POST') {
         council.cancel();

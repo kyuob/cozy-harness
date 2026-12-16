@@ -15,6 +15,7 @@ export function createCouncilPanel(onRun: (run: CouncilRun | null) => void, onOp
   const demo = get<HTMLInputElement>('demo');
   const moderator = get<HTMLSelectElement>('moderator');
   const workspace = get<HTMLSelectElement>('workspace');
+  const pickWorkspace = get<HTMLButtonElement>('pick-workspace');
   const mode = get<HTMLSelectElement>('mode');
   const prompt = get<HTMLTextAreaElement>('prompt');
   const action = get<HTMLButtonElement>('action');
@@ -58,6 +59,7 @@ export function createCouncilPanel(onRun: (run: CouncilRun | null) => void, onOp
       return option;
     }));
     workspace.disabled = demo.checked;
+    if (pickWorkspace) pickWorkspace.disabled = demo.checked || running || pending;
     get('hint').textContent = demo.checked ? '예시 대화 · 토큰 사용 없음' : '로컬 CLI로 실행 · 사용량 차감 가능';
     controls();
   }
@@ -128,6 +130,31 @@ export function createCouncilPanel(onRun: (run: CouncilRun | null) => void, onOp
   }
   toggle.onclick = () => setOpen(panel.hidden);
   get('close').onclick = () => setOpen(false);
+  if (pickWorkspace) {
+    pickWorkspace.onclick = async () => {
+      if (running || pending) return;
+      pickWorkspace.disabled = true;
+      try {
+        const res = await fetch('/api/council/pick-workspace', { method: 'POST' });
+        const data = await res.json();
+        if (res.ok && data.workspace?.path) {
+          const { name, path } = data.workspace as { name: string; path: string };
+          if (!Array.from(workspace.options).some(o => o.value === path)) {
+            const opt = new Option(name, path, false, true);
+            opt.title = path;
+            workspace.append(opt);
+          }
+          workspace.value = path;
+        } else if (data.error) {
+          progress.textContent = data.error;
+        }
+      } catch {
+        progress.textContent = '폴더 선택에 실패했어요.';
+      } finally {
+        configure();
+      }
+    };
+  }
   demo.onchange = () => {
     for (const { id, input } of checks) {
       if (!agents.find(a => a.id === id)?.available) input.checked = demo.checked;
