@@ -1,21 +1,23 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { extname, join, resolve, sep } from 'node:path';
+import { basename, extname, join, resolve, sep } from 'node:path';
 import type { ServerWebSocket } from 'bun';
 import {
   STATION_BY_ID,
   type AgentProvider,
   type CuisineStationId,
+  type CouncilRequest,
   type HarnessHookEvent,
   type HarnessMode,
   type ThemePackManifest,
 } from '../shared/types.ts';
+import { CouncilBusy, CouncilManager } from './council.ts';
 import { KitchenHarnessState } from './fsm.ts';
 import { loadPersistedState, savePersistedState } from './persistence.ts';
 import { DemoKitchenSimulator, LocalSessionWatcher } from './sources.ts';
 import { themeRevision } from './theme-revision.ts';
 import { dashboardPort } from './port.ts';
 import { ROOT_DIR } from './paths.ts';
-import { workspaceResponse } from './workspace.ts';
+import { workspaceResponse, workspaces } from './workspace.ts';
 
 const PORT = dashboardPort();
 const HOST = process.env.HOST ?? '127.0.0.1';
@@ -125,6 +127,35 @@ const watcher = new LocalSessionWatcher(state, persistAndBroadcast);
 const simulator = new DemoKitchenSimulator(state, broadcast);
 
 
+const streams = new Set<ReadableStreamDefaultController<Uint8Array>>();
+const encoder = new TextEncoder();
+const council = new CouncilManager(event => {
+  const data = encoder.encode(`event: council\ndata: ${JSON.stringify(event)}\n\n`);
+  for (const stream of streams) {
+    try { stream.enqueue(data); } catch { streams.delete(stream); }
+  }
+}, 2400, () => {
+  const known = workspaces(state.snapshot(Date.now(), 'live').chefs)
+    .map(({ id, name, path }) => ({ id: String(id), name, path }));
+  if (known.length) return known;
+  const cwd = process.cwd();
+  const home = process.env.HOME ?? '';
+  if (!cwd || cwd === '/' || cwd === home) return [];
+  return [{ id: 'cwd', name: basename(cwd) || cwd, path: cwd }];
+});
+
+function councilStream() {
+  let stream: ReadableStreamDefaultController<Uint8Array>;
+  return new Response(new ReadableStream<Uint8Array>({
+    start(controller) {
+      stream = controller;
+      streams.add(stream);
+      stream.enqueue(encoder.encode(`event: status\ndata: ${JSON.stringify(council.status())}\n\n`));
+    },
+    cancel() { streams.delete(stream); },
+  }), { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' } });
+}
+
 const listen = () => Bun.serve({
   hostname: HOST,
   port: PORT,
@@ -134,6 +165,35 @@ const listen = () => Bun.serve({
     }
 
     const url = new URL(req.url);
+
+    if (url.pathname.startsWith('/api/council/')) {
+      const address = srv.requestIP(req)?.address;
+      if (!address || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address)) {
+        return Response.json({ error: 'Local connections only' }, { status: 403 });
+      }
+      if (url.pathname === '/api/council/events' && req.method === 'GET') {
+        srv.timeout(req, 0);
+        return councilStream();
+      }
+      if (url.pathname === '/api/council/status' && req.method === 'GET') {
+        return Response.json(council.status(), { headers: { 'Cache-Control': 'no-store' } });
+      }
+      if (url.pathname === '/api/council/cancel' && req.method === 'POST') {
+        council.cancel();
+        return Response.json({ ok: true });
+      }
+      if (url.pathname === '/api/council/run' && req.method === 'POST') {
+        const body = await readJsonBody<CouncilRequest>(req);
+        if (!body.ok) return Response.json({ ok: false, error: body.error }, { status: body.status });
+        try {
+          const { runId } = council.start(body.data);
+          return Response.json({ ok: true, runId });
+        } catch (error) {
+          return Response.json({ ok: false, error: (error as Error).message }, { status: error instanceof CouncilBusy ? 409 : 400 });
+        }
+      }
+      return new Response('Not Found', { status: 404 });
+    }
 
     if (url.pathname === '/ws') {
       if (srv.upgrade(req)) return undefined;
@@ -371,10 +431,11 @@ watcher.start();
 simulator.start();
 
 const shutdown = (): void => {
+  council.cancel();
   watcher.stop();
   simulator.stop();
   server.stop(true);
-  process.exit(0);
+  setTimeout(() => process.exit(0), 400);
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
@@ -388,7 +449,7 @@ if (parentPid > 0) {
     try {
       process.kill(parentPid, 0);
     } catch {
-      process.exit(0);
+      shutdown();
     }
   }, 2000).unref?.();
 }

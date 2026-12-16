@@ -312,3 +312,41 @@ export const STATIONS: readonly StationMeta[] = [
 export const STATION_BY_ID = new Map<CuisineStationId, StationMeta>(
   STATIONS.map((s) => [s.id, s]),
 );
+
+export const COUNCIL_AGENTS = ['codex', 'claude', 'agy'] as const;
+export type CouncilAgent = typeof COUNCIL_AGENTS[number];
+export type CouncilPhase = 'answer' | 'feedback' | 'synthesis';
+export interface CouncilRequest {
+  workspacePath?: string;
+  prompt: string;
+  mode?: 'fast' | 'debate';
+  agents?: CouncilAgent[];
+  moderator?: CouncilAgent;
+  demo?: boolean;
+}
+export interface CouncilSpeech {
+  agent: CouncilAgent;
+  phase: CouncilPhase;
+  thinking: boolean;
+  bubble: string;
+  text: string;
+}
+export interface CouncilRun extends Required<Omit<CouncilRequest, 'workspacePath'>> {
+  workspaceName?: string;
+  contextFiles?: string[];
+  requestedFiles?: string[];
+  runId: string;
+  state: 'running' | 'completed' | 'cancelled' | 'failed';
+  speeches: CouncilSpeech[];
+  error?: string;
+}
+export interface CouncilStatus {
+  workspaces: Array<{ id: string; name: string; path: string }>;
+  agents: { id: CouncilAgent; available: boolean; cli: CouncilAgent | 'gemini' | null }[];
+  activeRun: CouncilRun | null;
+  lastRun: CouncilRun | null;
+}
+export interface CouncilEvent {
+  run: CouncilRun;
+  speech?: CouncilSpeech;
+}

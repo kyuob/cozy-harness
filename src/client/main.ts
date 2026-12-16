@@ -4,6 +4,8 @@ import {
   type AgentChefSlot,
   type AgentProvider,
   type CuisineStationId,
+  type CouncilAgent,
+  type CouncilRun,
   type HarnessMode,
   type KitchenSnapshot,
   type ThemePackManifest,
@@ -13,7 +15,7 @@ import { currentCustomPosition } from '../shared/positions.ts';
 import { alertActions, nextAlertMode, parseAlertMode, type AlertMode } from '../shared/alerts.ts';
 import { createBanterEngine, type BanterBubble } from '../shared/banter.ts';
 import { createBanterMemoryStore } from '../shared/banter-memory.ts';
-import { createWorkspacePanel } from './workspace-panel.ts';
+import { createCouncilPanel, names as councilNames } from './council-panel.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -27,7 +29,6 @@ let drawerOpen = false;
 const urlParams = new URLSearchParams(location.search);
 // ?compact=1 is the macOS menu bar popover: the native app plays the alert sound, so the page stays quiet.
 const isCompact = urlParams.get('compact') === '1';
-const workspacePanel = createWorkspacePanel();
 let themeMenuOpen = false;
 let helpOpen = false;
 let showLabels = false;
@@ -50,8 +51,9 @@ const banterMemory = createBanterMemoryStore({ storage: {
   setItem: (key, value) => localStorage.setItem(key, value),
 } });
 let banter = createBanterEngine({ memory: banterMemory });
-let bubbles: readonly BanterBubble[] = [];
-const bubbleEls = new Map<string, { bubble: BanterBubble; el: HTMLDivElement }>();
+type StageBubble = Pick<BanterBubble, 'chefId' | 'text'> & { agent?: CouncilAgent };
+let bubbles: readonly StageBubble[] = [];
+const bubbleEls = new Map<string, { bubble: StageBubble; el: HTMLDivElement }>();
 const bubbleLayer = $('chef-bubbles');
 
 const labelEls = new Map<string, { el: HTMLButtonElement; ico: HTMLSpanElement; name: HTMLSpanElement; key: string }>();
@@ -197,7 +199,6 @@ const scene = createDioramaScene($<HTMLCanvasElement>('kitchen-canvas'), {
     selectedDishId = null;
     renderInspector();
     if (drawerOpen) setDrawer(false);
-    if (workspacePanel.isOpen()) workspacePanel.setOpen(false);
     if (themeMenuOpen) setThemeMenuOpen(false);
   },
   async onMoveChef(themeId, slotKey, x, y, rev) {
@@ -430,12 +431,17 @@ function updateBubbles(projections: LabelProjection[]): void {
   if (bubbles.length === 0) return;
 
   const stageWidth = bubbleLayer.clientWidth;
+  const placed: { x: number; y: number; half: number; top: number }[] = [];
   for (const bubble of bubbles) {
     const p = projections.find((projection) => projection.id === bubble.chefId && projection.visible);
     if (!p) continue;
     let entry = bubbleEls.get(bubble.chefId);
     if (!entry) {
       const node = el('div', 'chef-bubble', bubble.text);
+      if (bubble.agent) {
+        node.classList.add('council');
+        node.prepend(el('b', '', councilNames[bubble.agent]));
+      }
       bubbleLayer.appendChild(node);
       entry = { bubble, el: node };
       bubbleEls.set(bubble.chefId, entry);
@@ -443,7 +449,17 @@ function updateBubbles(projections: LabelProjection[]): void {
     const halfWidth = entry.el.offsetWidth / 2;
     const x = Math.max(8 + halfWidth, Math.min(p.x, stageWidth - 8 - halfWidth));
     const pillVisible = labelEls.get(p.id)?.el.style.display === 'flex';
-    const y = p.y - 8 - (pillVisible ? 32 : 0);
+    let y = p.y - 8 - (pillVisible ? 32 : 0);
+    if (bubble.agent) {
+      const height = entry.el.offsetHeight;
+      for (const other of placed.sort((a, b) => b.y - a.y)) {
+        if (Math.abs(x - other.x) < halfWidth + other.half + 6 && y > other.top && y - height < other.y) {
+          y = other.top - 9;
+        }
+      }
+      y = Math.max(height + 6, y);
+      placed.push({ x, y, half: halfWidth, top: y - height });
+    }
     entry.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
   }
 }
@@ -715,11 +731,85 @@ function renderInspector(): void {
   card.classList.remove('hidden');
 }
 
+// Council-only stand-ins never enter snapshots, orders, activity statistics or Banter memory.
+const councilCast = {
+  codex: { station: 'western', species: 'cat', provider: 'codex' },
+  claude: { station: 'korean', species: 'fox', provider: 'claude' },
+  agy: { station: 'mexican', species: 'bunny', provider: 'antigravity' },
+} as const;
+let councilRun: CouncilRun | null = null;
+let councilTimer: number | undefined;
+const holdUntil = new Map<CouncilAgent, number>();
+
+function syncCouncilStage(run: CouncilRun | null) {
+  window.clearTimeout(councilTimer);
+  if (run?.runId !== councilRun?.runId) holdUntil.clear();
+  const seen = councilRun && run?.runId === councilRun.runId ? councilRun.speeches.length : 0;
+  councilRun = run;
+  if (!run || run.state === 'cancelled' || run.state === 'failed') {
+    councilRun = null;
+    if (snapshot) {
+      scene.syncChefs(snapshot.chefs);
+      bubbles = showBanter ? banter.onSnapshot(snapshot, Date.now(), lang) : [];
+    } else bubbles = [];
+    return;
+  }
+  const now = Date.now();
+  for (const speech of run.speeches.slice(seen)) {
+    if (!speech.thinking) holdUntil.set(speech.agent, now + 1700);
+  }
+  const cast = [...(snapshot?.chefs ?? [])];
+  const lines: StageBubble[] = [];
+  let refresh = Infinity;
+  for (const agent of run.agents) {
+    const persona = councilCast[agent];
+    let chef = cast.find(c => c.provider === persona.provider);
+    if (!chef) {
+      let spotIndex = 0;
+      while (cast.some(c => c.station === persona.station && c.spotIndex === spotIndex)) spotIndex++;
+      chef = {
+        ...persona, spotIndex, id: 'council-' + agent, name: councilNames[agent], synthetic: true,
+        furColor: 0xe6b984, accentColor: 0xf5a99c, apronColor: 0x2c5c48, parentId: null,
+        state: 'thinking', cookingAction: 'prep', currentTool: null, summary: '', cwd: null,
+        runningMs: 0, stateStartedAt: now, lastEventAt: now,
+      };
+      cast.push(chef);
+    }
+    const remaining = (holdUntil.get(agent) ?? 0) - now;
+    const speeches = run.speeches.filter(s => s.agent === agent);
+    let speech = speeches.at(-1);
+    if (speech?.thinking && remaining > 0) {
+      speech = speeches.at(-2);
+      refresh = Math.min(refresh, remaining);
+    }
+    if (speech && (run.state === 'running' || speech.phase === 'synthesis')) {
+      const prior = bubbles.find(b => b.chefId === chef.id && b.agent === agent && b.text === speech.bubble);
+      lines.push(prior ?? { chefId: chef.id, text: speech.bubble, agent });
+    }
+  }
+  bubbles = lines;
+  scene.syncChefs(cast);
+  if (run.state === 'completed') {
+    councilTimer = window.setTimeout(() => syncCouncilStage(null), (holdUntil.get(run.moderator) ?? now) + 2000 - now);
+  } else if (isFinite(refresh)) {
+    councilTimer = window.setTimeout(() => syncCouncilStage(run), refresh);
+  }
+}
+
+const councilPanel = createCouncilPanel(run => {
+  if (run || councilRun) syncCouncilStage(run);
+}, () => {
+  if (drawerOpen) setDrawer(false);
+});
+
 function applySnapshot(next: KitchenSnapshot): void {
   snapshot = next;
-  if (showBanter) bubbles = banter.onSnapshot(next, Date.now(), lang);
   if (next.chefPositions) scene.syncChefPositions(next.chefPositions);
-  scene.syncChefs(next.chefs);
+  if (councilRun) syncCouncilStage(councilRun);
+  else {
+    if (showBanter) bubbles = banter.onSnapshot(next, Date.now(), lang);
+    scene.syncChefs(next.chefs);
+  }
   scene.syncDishes(next.servedDishes);
   $('stat-chefs').textContent = lang === 'ko'
     ? `📋 대기 ${next.stats.orderCount} · ⚡ 진행중 ${next.stats.cookingCount} · ✅ 완료 ${next.stats.servedCount}`
@@ -824,7 +914,6 @@ function renderShortcutsModal(): void {
     ['L', '이름표 켜기 / 끄기', 'Toggle nameplates'],
     ['B', '말풍선 켜기 / 끄기', 'Toggle banter'],
     ['Shift+B', '주문표 열기 / 닫기', 'Toggle task board'],
-    ['W', '워크스페이스 열기 / 닫기', 'Toggle workspace'],
     ['1 / 2', 'Live (실제 에이전트) / Demo (구경용 가짜 직원)', 'Live (real agents) / Demo (simulated staff)'],
     ['0', '전체 디오라마 시점', 'Reset overview camera'],
     ['?', '단축키 도움말', 'Toggle shortcuts help'],
@@ -865,7 +954,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (helpOpen) setHelpOpen(false);
     else if (themeMenuOpen) setThemeMenuOpen(false);
-    else if (workspacePanel.isOpen()) workspacePanel.setOpen(false, true);
+    else if (councilPanel.isOpen()) councilPanel.setOpen(false);
     else if (selectedChefId || selectedDishId) {
       selectedChefId = null;
       selectedDishId = null;
@@ -891,8 +980,6 @@ document.addEventListener('keydown', (e) => {
   } else if (k === 'b' && !e.repeat) {
     if (e.shiftKey) setDrawer(!drawerOpen);
     else toggleBanter();
-  } else if (k === 'w' && !helpOpen && !e.repeat) {
-    workspacePanel.setOpen(!workspacePanel.isOpen(), true);
   } else if (k === '1') {
     void switchMode('live');
   } else if (k === '2') {
@@ -918,6 +1005,7 @@ function renderBanterButton(): void {
 function setBanter(on: boolean): void {
   showBanter = on;
   try { localStorage.setItem(BANTER_KEY, showBanter ? 'on' : 'off'); } catch {}
+  if (councilRun) return renderBanterButton();
   if (showBanter && snapshot) {
     bubbles = banter.onSnapshot(snapshot, Date.now(), lang);
   } else if (!showBanter) {
@@ -934,7 +1022,7 @@ function toggleBanter(): void {
 }
 
 function setDrawer(on: boolean): void {
-  if (on && isCompact && workspacePanel.isOpen()) workspacePanel.setOpen(false);
+  if (on && councilPanel.isOpen()) councilPanel.setOpen(false);
   drawerOpen = on;
   $('btn-compact-board').setAttribute('aria-expanded', String(on));
   $('kitchen-drawer').classList.toggle('hidden', !drawerOpen);
@@ -945,7 +1033,7 @@ $('btn-toggle-labels').onclick = () => setLabels(!showLabels);
 $('btn-toggle-banter').onclick = toggleBanter;
 renderBanterButton();
 setInterval(() => {
-  if (showBanter && snapshot) bubbles = banter.tick(Date.now(), lang);
+  if (!councilRun && showBanter && snapshot) bubbles = banter.tick(Date.now(), lang);
 }, 1_000);
 
 $('btn-alerts').onclick = () => {
@@ -966,12 +1054,10 @@ $('btn-close-inspector').onclick = () => {
 $('btn-lang').onclick = () => {
   lang = lang === 'ko' ? 'en' : 'ko';
   document.documentElement.lang = lang;
-  workspacePanel.setLanguage(lang);
   $('btn-compact-board').setAttribute('aria-label', lang === 'ko' ? '주문표' : 'Task Board');
   $('btn-lang').textContent = lang.toUpperCase();
   $('btn-toggle-labels').textContent = lang === 'ko' ? '🏷️ 이름표' : '🏷️ Labels';
   $('btn-toggle-drawer').textContent = lang === 'ko' ? '📋 주문표' : '📋 Tasks';
-  $('btn-toggle-workspace').textContent = lang === 'ko' ? '🗂️ 워크스페이스' : '🗂️ Workspace';
   renderBanterButton();
   renderAlertButton();
   $('served-hint').textContent = getServedHintText();
@@ -989,16 +1075,14 @@ setBoardTab(isCompact ? 'cooking' : 'served');
 
 // ?compact=1 (used by the macOS menu bar popover): diorama only, no header or station bar.
 if (isCompact) document.body.classList.add('compact');
-if (urlParams.get('workspace') === '1') workspacePanel.setOpen(true);
 
-// Controls for the macOS menu bar app (it calls these with evaluateJavaScript, and also passes
-// ?theme=<id>&labels=1&board=1&workspace=1 when it first loads the page).
+// Controls for the macOS menu bar app (it calls these with evaluateJavaScript).
 (window as unknown as { cozyHarness: unknown }).cozyHarness = {
   setTheme: (id: string) => selectTheme(id),
   setLabels: (on: boolean) => setLabels(Boolean(on)),
   setBanter: (on: boolean) => setBanter(Boolean(on)),
   setBoard: (on: boolean) => setDrawer(Boolean(on)),
-  setWorkspace: (on: boolean) => workspacePanel.setOpen(Boolean(on)),
+  setWorkspace: () => {},
 };
 
 async function bootstrap(): Promise<void> {

@@ -2,6 +2,13 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
+## [0.5.0-beta.8] — 2026-12-16
+
+- **Live 3-Engine Council Mode (Phase 2):** Trigger real multi-AI discussions across locally signed-in `Codex`, `Claude`, and `AGY`/`Gemini` CLIs with zero API keys (`💬 회의` drawer, Round 1 parallel answers → Round 2 anonymized peer feedback → moderator synthesis, single-agent synthesis shortcut, and offline Demo mode).
+- **Smart Workspace Context Pack & Round-2 File Enrichment:** Automatically gathers bounded, secret-redacted workspace evidence (docs, file tree, git log/status, TODO/keyword snippets with `path:line`), blocks sensitive paths (`.env*`, keys, symlinks escaping root), and safely injects Round-1 `NEED_FILES` requests into Round-2 debate for all engines.
+- **Live Diorama Bubbles & Progress UI:** Pauses idle Banter while Council runs, displays live 1-line reaction bubbles above the 2.5D characters, and shows real-time per-agent status chips (`⏳ 생각 중…` / `✅ 완료`) and a prominent Stop button.
+- **UI Polish:** Removed the web Workspace drawer button/shortcut and added a pre-paint `compact` script so the macOS menu bar popover opens with zero top-bar flash.
+
 ## [0.5.0-beta.7] — 2026-12-15
 
 - **Character speech bubbles (Banter, Phase 1 + 1.5):** Client-only, zero-token bilingual (`ko`/`en`) speech bubbles driven by live/demo state transitions, real completion evidence (`changedFiles`, passed `checks`), delayed same-workspace peer reactions, and `requires_action` priority prompts.

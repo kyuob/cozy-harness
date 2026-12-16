@@ -62,7 +62,7 @@ export function workspaceRoot(cwd: string, home = realHome()): string | undefine
   return start === home ? undefined : start;
 }
 
-function workspaces(chefs: readonly Session[]) {
+export function workspaces(chefs: readonly Session[]) {
   const rootsByCwd = new Map<string, string | undefined>();
   const groups = new Map<string, Omit<WorkspaceSummary, 'id'> & Pick<WorkspaceDetail, 'states'>>();
   for (const chef of chefs) {
