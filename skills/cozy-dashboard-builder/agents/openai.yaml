@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cozy Dashboard Builder"
+  short_description: "Configure local widgets for Cozy Harness on Mac"
+  default_prompt: "Use $cozy-dashboard-builder to configure local status widgets for my selected Mac workspace."

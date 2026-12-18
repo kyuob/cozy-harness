@@ -8,7 +8,15 @@
 
 Cozy Harness is an open-source **2.5D miniature diorama AI agent harness** that turns live coding agent sessions (Claude Code, Codex CLI, Antigravity CLI, or custom HTTP hooks) into bustling miniature worlds staffed by cute animal specialists.
 
-### Quickstart
+### Mac app
+
+**[Download Cozy Harness 1.1.0 for Mac](https://github.com/kyuob/cozy-harness/releases/download/v1.1.0/CozyHarness-1.1.0-arm64.zip)** · Apple Silicon · macOS 13 or later · [Release notes and checksums](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.0)
+
+Unzip the download and move `CozyHarness.app` to Applications. Open it and choose Demo only or connect your local tools. The runtime is included. See the [Mac guide](mac/README.md) for the menu bar, privacy and updates.
+
+Switch between Diorama and Dashboard with ⌘1 and ⌘2. Choose a project folder to review tasks, repositories, services, history and custom widgets. Dashboard is a Mac app feature. The existing diorama CLI remains available. For a dashboard on other operating systems use the [AI Library prompt](https://kyuob.com/blog/#workspace-dashboards) with your own agent.
+
+### Standalone diorama CLI
 
 Requires [Bun](https://bun.sh/) `>= 1.2` and a browser with WebGL enabled.
 
@@ -17,7 +25,7 @@ Requires [Bun](https://bun.sh/) `>= 1.2` and a browser with WebGL enabled.
 ```sh
 bun add -g cozy-harness      # or: npm i -g cozy-harness  (Bun must still be installed)
 cozy-harness setup           # connect Claude Code / Codex / Antigravity hooks
-cozy-harness                 # start the dashboard
+cozy-harness                 # start the diorama
 ```
 
 Just trying it? `bunx cozy-harness` runs it without installing. For hooks, use the global install above so the hook path stays the same.
@@ -29,13 +37,13 @@ bun install
 bun run dev
 ```
 
-Open [http://127.0.0.1:4318](http://127.0.0.1:4318) by default. For a different port, run `PORT=4320 cozy-harness setup` (source checkout: `PORT=4320 bun run setup`), then start the dashboard normally and open `http://127.0.0.1:4320`. Setup remembers the port for the dashboard, installed hooks, and doctor. An explicit `COZY_HARNESS_URL` still overrides the hook destination.
+Open [http://127.0.0.1:4318](http://127.0.0.1:4318) by default. For a different port, run `PORT=4320 cozy-harness setup` (source checkout: `PORT=4320 bun run setup`), then start the diorama normally and open `http://127.0.0.1:4320`. Setup remembers the port for the diorama, installed hooks, and doctor. An explicit `COZY_HARNESS_URL` still overrides the hook destination.
 
 - **Completion evidence:** Send task-scoped test/build results and inspect them on a completion card. `cozy-harness doctor --probe` checks sender delivery. [Examples](docs/HOOKS.md#task-verification-on-a-completion-card)
 - **One-command hook setup & diagnostics:** run `bun run setup` (supports `--dry-run`, `--claude`, `--codex`, `--antigravity`) and `bun run doctor` to verify transcript sources, hooks, and server health.
-- **Keyboard shortcuts:** `T` cycle theme · `L` toggle nameplates · `B` toggle task board · `W` toggle workspace · `1`/`2` Live/Demo · `0` overview camera · `?` shortcuts help · `Esc` close.
+- **Keyboard shortcuts** — `T` theme · `L` nameplates · `B` banter · `Shift+B` task board · `1`/`2` Live/Demo · `0` overview · `?` help · `Esc` close.
 
-- **Workspace panel:** Open 🗂️ or press `W` to inspect the projects your live sessions work in (agents, skills, rule files, TODOs, hooks; non-Git folders too). In the browser, `?workspace=1` opens the panel on load.
+- **Council** — Try a demo or review the files, context and expected number of calls before starting a live discussion. Selected CLIs can send content to providers and consume your allowance.
 
 - **Live** (default): only your real agent sessions, from local transcripts and HTTP hooks ([Hook setup](docs/HOOKS.md)). A quiet room means no agent is working.
 - **Demo**: simulated staff only — for a first look, screenshots or testing a theme.
@@ -43,7 +51,7 @@ Open [http://127.0.0.1:4318](http://127.0.0.1:4318) by default. For a different 
 ### Other ways to run
 
 - **Standalone binary:** `bun run compile` writes `dist/cozy-harness-<os>-<arch>/` — a `cozy-harness` executable (Bun runtime included, no install needed) with `public/` and `themes/` beside it. `cozy-harness setup` points hooks at that executable.
-- **macOS menu bar (beta):** `sh mac/build.sh` builds `dist/CozyHarness.app`. The menu bar always shows `❓ waiting  🍳 working  ✅ done`; click it for the diorama in a popover, use the upper-left 📋 button for the task board. Right-click to switch to a short working-only title, or for theme, nameplates, sound, "Open in Browser" and "Quit". It starts its own server if nothing is running on the configured port (default 4318) and stops it on quit. The app is ad-hoc signed for local use, not notarized. See [mac/README.md](mac/README.md).
+- **Mac source build** — `sh mac/build.sh` creates an ad-hoc build at `dist/mac-11/build/CozyHarness.app`. Keep this local build separate from the signed download.
 
 ![Cozy Harness menu bar popover](docs/overlay-menubar.jpg)
 
@@ -105,9 +113,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
 ### Local Privacy & Security Notice
 
-- The server binds to `127.0.0.1` by default. The dashboard and HTTP hook endpoint are unauthenticated.
-- The server reads recent local JSONL transcripts from `~/.claude/projects` (Claude Code), `~/.codex/sessions` (Codex CLI), and `~/.gemini/antigravity-cli/brain` (Antigravity CLI).
-- Up to 50 queued orders and 50 unacknowledged live deliverables persist across restarts at `~/.cozy-harness/state.json` (`0600` permissions; override with `COZY_HARNESS_STATE_PATH`).
+- The standalone CLI listens on `127.0.0.1` by default. Its diorama and hook endpoint have no authentication. The Mac app checks a per-launch token for diorama data and accepts local hooks from connected providers without a token. Only use it on a trusted Mac.
+- The server reads recent transcripts for connected providers, including `~/.claude/projects`, `~/.codex/sessions` and Antigravity session folders. The app keeps cards in `~/.cozy-harness/mac-*.json` for each tool selection. Demo-only startup skips live transcript monitoring.
+- The CLI stores up to 50 queued orders and 50 unacknowledged deliverables in `~/.cozy-harness/state.json` (mode `0600`, configurable with `COZY_HARNESS_STATE_PATH`).
 - Evidence cards run read-only Git commands in the session's working directory with `--no-optional-locks` and `-c core.fsmonitor=false`.
 
 Released under the [MIT License](LICENSE).
@@ -118,7 +126,15 @@ Released under the [MIT License](LICENSE).
 
 Cozy Harness는 Claude Code, Codex CLI, Antigravity CLI 등 AI 코딩 에이전트의 실시간 작업을 귀여운 동물 스태프가 일하는 **2.5D 미니어처 디오라마**로 시각화하는 오픈소스 AI 에이전트 하네스입니다.
 
-### 빠른 시작
+### Mac 앱
+
+**[Cozy Harness 1.1.0 Mac 앱 다운로드](https://github.com/kyuob/cozy-harness/releases/download/v1.1.0/CozyHarness-1.1.0-arm64.zip)** · Apple Silicon · macOS 13 이상 · [릴리스 노트와 체크섬](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.0)
+
+압축을 풀고 `CozyHarness.app`을 응용 프로그램 폴더로 옮겨 실행하세요. 첫 화면에서 데모로 둘러보거나 사용할 도구만 연결하면 됩니다. Bun은 앱에 들어 있습니다. [Mac 사용 안내](mac/README.md)에서 메뉴 막대와 기록 보관, 업데이트 방법을 확인할 수 있습니다.
+
+⌘1로 디오라마, ⌘2로 대시보드를 엽니다. 프로젝트 폴더를 선택하면 작업, 저장소, 서비스, 기간별 기록과 내 위젯을 볼 수 있습니다. 대시보드는 Mac 전용이며 기존 디오라마 CLI도 계속 지원합니다. 다른 운영체제에서 대시보드가 필요하면 [AI 도서관의 프롬프트](https://kyuob.com/blog/#workspace-dashboards)를 자신의 에이전트에게 전달하세요.
+
+### 독립 실행 디오라마 CLI
 
 [Bun](https://bun.sh/) `1.2` 이상과 WebGL이 되는 브라우저가 필요합니다.
 
@@ -127,7 +143,7 @@ Cozy Harness는 Claude Code, Codex CLI, Antigravity CLI 등 AI 코딩 에이전�
 ```sh
 bun add -g cozy-harness      # 또는 npm i -g cozy-harness (Bun은 설치돼 있어야 합니다)
 cozy-harness setup           # Claude Code / Codex / Antigravity 훅 연결
-cozy-harness                 # 대시보드 실행
+cozy-harness                 # 디오라마 실행
 ```
 
 한번 써보기만 하려면 `bunx cozy-harness`로 설치 없이 실행할 수 있습니다. 훅을 연결할 때는 경로가 바뀌지 않도록 위의 전역 설치를 쓰세요.
@@ -142,10 +158,10 @@ bun run dev
 브라우저에서 [http://127.0.0.1:4318](http://127.0.0.1:4318)을 여세요.
 
 - **다른 포트로 실행:** `PORT=4320 cozy-harness setup`(소스 설치는 `PORT=4320 bun run setup`)을 한 번 실행하면 서버·훅·doctor가 해당 포트를 사용합니다. 서버 실행 후 `http://127.0.0.1:4320`을 여세요.
-- **완료 카드 검증:** 작업별 테스트·빌드 결과를 카드에서 확인합니다. `cozy-harness doctor --probe`로 훅 송신기에서 대시보드까지의 전달도 확인할 수 있습니다. [사용 예시](docs/HOOKS.md#task-verification-on-a-completion-card)
+- **완료 카드 검증:** 작업별 테스트·빌드 결과를 카드에서 확인합니다. `cozy-harness doctor --probe`로 훅 송신기에서 디오라마까지의 전달도 확인할 수 있습니다. [사용 예시](docs/HOOKS.md#task-verification-on-a-completion-card)
 - **훅 자동 연결 & 진단:** `bun run setup`(`--dry-run` 지원)으로 Claude/Codex/Antigravity 훅을 안전하게 자동 병합하고, `bun run doctor`로 연결 상태를 점검할 수 있습니다.
-- **키보드 단축키:** `T` 테마 전환 · `L` 이름표 · `B` 주문표 · `W` 워크스페이스 · `1`/`2` Live/Demo 전환 · `0` 전체 시점 · `?` 단축키 도움말 · `Esc` 닫기.
-- **워크스페이스 패널:** 🗂️ 또는 `W`로 실제 세션이 작업 중인 프로젝트의 에이전트·스킬·규칙 파일·할 일·훅을 봅니다(git이 아닌 폴더도 됩니다). 브라우저에서는 `?workspace=1`로 바로 열 수 있습니다.
+- **키보드 단축키** — `T` 테마 · `L` 이름표 · `B` 말풍선 · `Shift+B` 주문표 · `1`/`2` Live/Demo · `0` 전체 시점 · `?` 도움말 · `Esc` 닫기.
+- **회의** — 데모를 먼저 사용해 보세요. 실제 회의를 시작하기 전에 파일 목록과 참고 자료, 예상 호출 횟수를 확인할 수 있습니다. 선택한 CLI가 외부 서비스로 내용을 보내며 계정 사용량이 차감될 수 있습니다.
 
 - **Live**(기본값): 로컬 세션 로그와 HTTP 훅에서 받은 실제 에이전트만 표시 ([훅 설정 가이드](docs/HOOKS.md)). 무대가 조용하면 일하는 에이전트가 없다는 뜻입니다.
 - **Demo**: 가짜 직원만 표시 — 처음 구경하거나 스크린샷·테마 확인용
@@ -153,7 +169,7 @@ bun run dev
 ### 다른 실행 방법
 
 - **단일 실행 파일:** `bun run compile`이 `dist/cozy-harness-<os>-<arch>/`에 `cozy-harness` 실행 파일(Bun 포함, 설치 불필요)과 옆에 `public/`·`themes/` 폴더를 만듭니다. `cozy-harness setup`은 훅을 이 실행 파일로 연결합니다.
-- **맥 상단바 (베타):** `sh mac/build.sh`로 `dist/CozyHarness.app`을 만듭니다. 상단바에 `❓ 대기  🍳 진행 중  ✅ 완료` 개수가 항상 보이고, 누르면 디오라마가 열립니다. 왼쪽 위 📋 버튼으로 주문표를 열고 닫습니다. 오른쪽 클릭하면 상단바 표시(전체 / 진행 중만)·테마·이름표·소리 설정과 "브라우저로 열기"·"종료"가 나옵니다. 설정한 포트(기본 4318)에 서버가 없으면 직접 띄우고 종료할 때 함께 끕니다. 로컬용 임시 서명이며 공증은 하지 않았습니다. 자세한 내용은 [mac/README.md](mac/README.md).
+- **Mac 소스 빌드** — `sh mac/build.sh`로 만든 `dist/mac-11/build/CozyHarness.app`은 로컬 개발용 임시 서명본입니다. 배포용 ZIP과 구분해 보관하세요.
 
 ![맥 상단바 팝오버](docs/overlay-menubar.jpg)
 
@@ -211,9 +227,9 @@ bun run theme:validate
 
 ### 로컬 개인정보 보호 및 보안 안내
 
-- 서버는 기본적으로 `127.0.0.1`에서만 연결을 받습니다(대시보드·HTTP 훅 인증 없음).
-- `~/.claude/projects`, `~/.codex/sessions`, `~/.gemini/antigravity-cli/brain`의 최근 로컬 JSONL 세션 로그를 읽습니다.
-- 대기 중인 주문과 실제 미확인 결과물을 최대 50개씩 `~/.cozy-harness/state.json`(`0600` 권한, `COZY_HARNESS_STATE_PATH`로 변경 가능)에 저장합니다.
+- 독립 실행 CLI는 기본적으로 `127.0.0.1`에 연결되며 디오라마와 HTTP 훅에 인증이 없습니다. Mac 앱은 실행할 때마다 디오라마 데이터 접근용 토큰을 새로 만듭니다. 선택한 도구에서 보내는 로컬 훅은 토큰 없이 받으므로 신뢰하는 Mac에서 사용하세요.
+- 연결한 도구의 최근 세션 기록을 읽습니다. Mac 앱은 도구 조합별로 `~/.cozy-harness/mac-*.json`에 카드를 보관합니다. 시작할 때 ‘데모만 사용’을 선택하면 실제 세션 기록을 읽지 않습니다.
+- CLI는 대기 중인 주문과 미확인 결과물을 최대 50개씩 `~/.cozy-harness/state.json`에 저장합니다. 파일 권한은 `0600`이며 `COZY_HARNESS_STATE_PATH`로 위치를 바꿀 수 있습니다.
 - 완료 시 작업 디렉터리에서 `--no-optional-locks`와 `-c core.fsmonitor=false` 옵션으로 읽기 전용 Git 명령만 실행합니다.
 
 [MIT 라이선스](LICENSE)로 배포합니다.

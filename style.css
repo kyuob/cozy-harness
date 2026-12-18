@@ -709,3 +709,11 @@ body.compact .workspace-panel { inset: 8px auto 8px 8px; width: min(430px, calc(
   .top-controls { width: 100%; }
   #council-panel { top: 112px; max-height: calc(100dvh - 170px); }
 }
+
+.send-review { width: min(520px, 84vw); max-height: 82vh; color: #f8f4ed; background: #282237; border: 1px solid #746188; border-radius: 18px; padding: 24px; line-height: 1.5; }
+.send-review::backdrop { background: #100d1caf; }
+.send-review h2 { font-size: 20px; margin: 0 0 8px; }
+.send-review strong { color: #96f1d2; }
+.send-review pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 32vh; overflow: auto; padding: 12px; background: #171420; border-radius: 10px; user-select: text; }
+.send-review button { border: 0; border-radius: 10px; padding: 10px 18px; color: inherit; background: #463c55; cursor: pointer; }
+.send-review button:last-child { float: right; background: #96f1d2; color: #19312f; font-weight: bold; }

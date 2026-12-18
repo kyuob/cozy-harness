@@ -1,3 +1,5 @@
+import { Consent } from './consent.ts';
+import { connected, demoOnly } from './connections.ts';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, extname, join, resolve, sep } from 'node:path';
@@ -20,7 +22,7 @@ import { dashboardPort } from './port.ts';
 import { ROOT_DIR } from './paths.ts';
 import { workspaceResponse, workspaces } from './workspace.ts';
 
-const PORT = dashboardPort();
+let PORT = dashboardPort();
 const HOST = process.env.HOST ?? '127.0.0.1';
 const PUBLIC_DIR = resolve(join(ROOT_DIR, 'public'));
 const THEMES_DIR = resolve(join(ROOT_DIR, 'themes'));
@@ -103,12 +105,15 @@ export function discoverThemePacks(themesDir = THEMES_DIR): ThemePackManifest[] 
 }
 
 const state = new KitchenHarnessState();
-state.hydrate(loadPersistedState());
+if (demoOnly) state.setMode("demo");
+else state.hydrate(loadPersistedState());
 
+const consent = new Consent();
+const appAccess = process.env.COZY_APP_ACCESS;
 const clients = new Set<ServerWebSocket<unknown>>();
 
 function persistAndBroadcast(): void {
-  savePersistedState(state.exportPersisted());
+  if (!demoOnly) savePersistedState(state.exportPersisted());
   broadcast();
 }
 
@@ -145,6 +150,7 @@ function saveCouncilWorkspace(dir: string): void {
 }
 
 function discoverCouncilWorkspaces() {
+  if (demoOnly) return [];
   const home = homedir();
   const seen = new Set<string>();
   const list: Array<{ id: string; name: string; path: string }> = [];
@@ -201,6 +207,13 @@ const listen = () => Bun.serve({
     }
 
     const url = new URL(req.url);
+    const hook = url.pathname === '/api/hook';
+    const stream = url.pathname === '/ws' || url.pathname === '/api/council/events';
+    if (appAccess && (url.pathname.startsWith('/api/') || stream) && !hook) {
+      const access = stream ? url.searchParams.get('access') : req.headers.get('x-cozy-session');
+      if (access !== appAccess) return new Response(null, { status: 403 });
+    }
+    if (appAccess && hook && req.headers.has('origin')) return new Response(null, {status:403});
 
     if (url.pathname.startsWith('/api/council/')) {
       const address = srv.requestIP(req)?.address;
@@ -215,6 +228,7 @@ const listen = () => Bun.serve({
         return Response.json(council.status(), { headers: { 'Cache-Control': 'no-store' } });
       }
       if (url.pathname === '/api/council/pick-workspace' && req.method === 'POST') {
+        if (demoOnly) return new Response(null, {status: 403});
         if (process.platform !== 'darwin') {
           return Response.json({ ok: false, error: 'macOS에서만 폴더 선택 창을 지원합니다.' }, { status: 400 });
         }
@@ -241,11 +255,22 @@ const listen = () => Bun.serve({
         council.cancel();
         return Response.json({ ok: true });
       }
+      if (url.pathname === '/api/council/preview' && req.method === 'POST') {
+        const body = await readJsonBody<CouncilRequest>(req);
+        if (!body.ok || demoOnly) return new Response(null, { status: 400 });
+        try {
+          const result = await consent.preview(body.data, discoverCouncilWorkspaces().map(item => item.path));
+          return Response.json(result, {headers:{'Cache-Control':'no-store'}});
+        } catch { return new Response(null, {status:400}); }
+      }
       if (url.pathname === '/api/council/run' && req.method === 'POST') {
         const body = await readJsonBody<CouncilRequest>(req);
         if (!body.ok) return Response.json({ ok: false, error: body.error }, { status: body.status });
         try {
-          const { runId } = council.start(body.data);
+          if (council.busy) return Response.json({error:'Busy'}, {status:409});
+          const approved = consent.consume((body.data as { ticket?: unknown })?.ticket);
+          if (!approved && body.data?.demo !== true) return Response.json({ error: 'Confirm again' }, { status: 403 });
+          const { runId } = approved ? council.start(approved.request, approved.pack) : council.start(body.data);
           return Response.json({ ok: true, runId });
         } catch (error) {
           return Response.json({ ok: false, error: (error as Error).message }, { status: error instanceof CouncilBusy ? 409 : 400 });
@@ -281,6 +306,7 @@ const listen = () => Bun.serve({
         }
         return Response.json({ probe: body.nonce });
       }
+      if (!connected(body?.provider ?? 'custom')) return new Response(null, { status: 403 });
       if (typeof body?.sessionId !== 'string' || !body.sessionId.trim() || body.sessionId.length > 128) {
         return Response.json({ ok: false, error: 'Valid sessionId is required' }, { status: 400 });
       }
@@ -328,6 +354,7 @@ const listen = () => Bun.serve({
       if (mode !== 'live' && mode !== 'demo') {
         return Response.json({ ok: false, error: 'Invalid mode' }, { status: 400 });
       }
+      if (demoOnly && mode === 'live') return new Response(null, { status: 403 });
       state.setMode(mode);
       broadcast();
       return Response.json({ ok: true, mode });
@@ -359,6 +386,7 @@ const listen = () => Bun.serve({
       }
       const validProviders = new Set(['claude', 'codex', 'antigravity', 'gemini', 'custom']);
       const provider = parsed.data.provider && validProviders.has(parsed.data.provider) ? parsed.data.provider : 'claude';
+      if (!demoOnly && !connected(provider)) return new Response(null, { status: 403 });
       const providerStationMap: Record<string, CuisineStationId> = {
         claude: 'korean',
         codex: 'western',
@@ -374,7 +402,7 @@ const listen = () => Bun.serve({
         cwd: parsed.data.cwd ?? null,
         prompt: parsed.data.prompt ?? null,
       });
-      if (!savePersistedState(state.exportPersisted())) {
+      if (!demoOnly && !savePersistedState(state.exportPersisted())) {
         state.removeOrder(order.id);
         return Response.json({ error: 'Could not save order' }, { status: 503 });
       }
@@ -428,7 +456,7 @@ const listen = () => Bun.serve({
       const previous = state.exportPersisted().chefPositions[themeId]?.[slotKey];
       const ok = state.setChefPosition(themeId, slotKey, x, y, rev);
       if (!ok) return Response.json({ ok: false, error: 'Invalid themeId, slotKey, or coordinates' }, { status: 400 });
-      if (!savePersistedState(state.exportPersisted())) {
+      if (!demoOnly && !savePersistedState(state.exportPersisted())) {
         if (previous) state.setChefPosition(themeId, slotKey, previous.x, previous.y, previous.rev);
         else state.resetChefPositions(themeId, slotKey);
         return Response.json({ error: 'Could not save position' }, { status: 503 });
@@ -480,13 +508,17 @@ function startServer() {
     return listen();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
+    if (process.env.COZY_APP_PROVIDERS !== undefined) {
+      PORT = 0;
+      return listen();
+    }
     console.error(`Port ${PORT} is already in use. Open the running dashboard or choose another PORT.`);
     process.exit(1);
   }
 }
 
 const server = startServer();
-watcher.start();
+if (!demoOnly) watcher.start();
 simulator.start();
 
 const shutdown = (): void => {
@@ -499,6 +531,7 @@ const shutdown = (): void => {
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
+if (process.env.COZY_APP_PROVIDERS !== undefined) console.log('COZY_READY ' + server.port);
 console.log(`🏡 Cozy Harness running at http://${HOST}:${server.port}`);
 
 // When launched by the macOS menu bar app, exit if that app goes away so no orphan server keeps the port.

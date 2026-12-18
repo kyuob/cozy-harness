@@ -1,3 +1,4 @@
+import { serverFetch, streamQuery } from './connection.ts';
 import {
   STATION_BY_ID,
   STATIONS,
@@ -28,6 +29,8 @@ let selectedDishId: string | null = null;
 let drawerOpen = false;
 const urlParams = new URLSearchParams(location.search);
 // ?compact=1 is the macOS menu bar popover: the native app plays the alert sound, so the page stays quiet.
+const isDesktop = urlParams.get('desktop') === '1';
+if (isDesktop) $('btn-alerts').style.display = 'none';
 const isCompact = urlParams.get('compact') === '1';
 let themeMenuOpen = false;
 let helpOpen = false;
@@ -92,7 +95,7 @@ const STATE_BADGE: Record<AgentChefSlot['state'], { icon: string; ko: string; en
 
 async function safeFetch(url: string, init?: RequestInit): Promise<Response | null> {
   try {
-    return await fetch(url, init);
+    return await serverFetch(url, init);
   } catch {
     return null;
   }
@@ -819,7 +822,7 @@ function applySnapshot(next: KitchenSnapshot): void {
   const liveWaitingCount = next.chefs.filter((c) => !c.synthetic && c.state === 'requires_action').length;
   const baseTitle = 'COZY HARNESS';
   document.title = liveWaitingCount > 0 ? `(❓ ${liveWaitingCount}) ${baseTitle}` : baseTitle;
-  const actions = alertActions(isCompact ? 'off' : alertMode, prevWaitingCount, liveWaitingCount, document.hidden, notificationPermission());
+  const actions = alertActions(isDesktop || isCompact ? 'off' : alertMode, prevWaitingCount, liveWaitingCount, document.hidden, notificationPermission());
   if (actions.chime) playAlertChime();
   if (actions.notify) showApprovalNotification(liveWaitingCount);
   prevWaitingCount = liveWaitingCount;
@@ -1054,6 +1057,8 @@ $('btn-close-inspector').onclick = () => {
 $('btn-lang').onclick = () => {
   lang = lang === 'ko' ? 'en' : 'ko';
   document.documentElement.lang = lang;
+  councilPanel.translate();
+  try { localStorage.setItem('cozy_lang',lang); } catch {}
   $('btn-compact-board').setAttribute('aria-label', lang === 'ko' ? '주문표' : 'Task Board');
   $('btn-lang').textContent = lang.toUpperCase();
   $('btn-toggle-labels').textContent = lang === 'ko' ? '🏷️ 이름표' : '🏷️ Labels';
@@ -1071,6 +1076,10 @@ $('btn-lang').onclick = () => {
   if (snapshot) applySnapshot(snapshot);
 };
 
+document.documentElement.lang = lang;
+let wantedLang = urlParams.get('lang');
+try { wantedLang = localStorage.getItem('cozy_lang') ?? wantedLang; } catch {}
+if ((wantedLang ?? navigator.language.split('-')[0]) !== 'ko') $('btn-lang').click();
 setBoardTab(isCompact ? 'cooking' : 'served');
 
 // ?compact=1 (used by the macOS menu bar popover): diorama only, no header or station bar.
@@ -1106,7 +1115,7 @@ async function bootstrap(): Promise<void> {
 
 function connectWs(): void {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const ws = new WebSocket(`${proto}//${location.host}/ws`);
+  const ws = new WebSocket(`${proto}//${location.host}/ws${streamQuery}`);
   ws.onmessage = (ev) => {
     try {
       const msg = JSON.parse(ev.data) as { type: string; data?: KitchenSnapshot };

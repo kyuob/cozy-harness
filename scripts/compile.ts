@@ -5,7 +5,7 @@
  *   bun run compile [--target bun-darwin-arm64]
  */
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 const root = join(import.meta.dir, '..');
 const targetIdx = process.argv.indexOf('--target');
@@ -26,6 +26,6 @@ if (compile.exitCode !== 0) process.exit(compile.exitCode ?? 1);
 
 for (const dir of ['public', 'themes']) {
   if (!existsSync(join(root, dir))) throw new Error(`missing ${dir}/`);
-  cpSync(join(root, dir), join(outDir, dir), { recursive: true, filter: (src) => !src.endsWith('.map') });
+  cpSync(join(root, dir), join(outDir, dir), { recursive: true, filter: (src) => !basename(src).startsWith('.') && !src.endsWith('.map') });
 }
 console.log(`✅ ${outDir}`);

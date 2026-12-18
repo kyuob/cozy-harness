@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "widgets": [
+    {"title":"Passing suites","type":"number","source":"data/metrics.json","field":"tests.passed","target":8},
+    {"title":"Failing suites","type":"number","source":"data/metrics.json","field":"tests.failed","target":0,"direction":"below"},
+    {"title":"Preview","type":"status","source":"data/metrics.json","field":"preview.health"}
+  ]
+}

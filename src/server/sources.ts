@@ -1,3 +1,4 @@
+import { connected } from './connections.ts';
 import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
 import { homedir } from 'node:os';
@@ -43,33 +44,35 @@ export function discoverRecentTranscripts(now = Date.now()): Array<{ path: strin
 
   // 1. Antigravity CLI (~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl)
   //    and Orca-managed Antigravity sessions (~/Library/Application Support/orca/agy-sessions/<hash>/brain/<id>/...)
-  const agyBrains: string[] = [join(home, '.gemini', 'antigravity-cli', 'brain')];
-  for (const orcaSessions of [
-    join(home, 'Library', 'Application Support', 'orca', 'agy-sessions'),
-    join(home, '.config', 'orca', 'agy-sessions'),
-  ]) {
-    if (!existsSync(orcaSessions)) continue;
-    for (const sessionDir of safeReaddir(orcaSessions)) {
-      agyBrains.push(join(orcaSessions, sessionDir, 'brain'));
-    }
-  }
-  const seenAgy = new Set<string>();
-  for (const agyBrain of agyBrains) {
-    if (!existsSync(agyBrain)) continue;
-    for (const convId of safeReaddir(agyBrain)) {
-      const logPath = join(agyBrain, convId, '.system_generated', 'logs', 'transcript.jsonl');
-      if (seenAgy.has(logPath)) continue;
-      const st = safeStat(logPath);
-      if (st && st.isFile() && now - st.mtimeMs <= RECENCY_WINDOW_MS) {
-        seenAgy.add(logPath);
-        found.push({ path: logPath, provider: 'antigravity', sessionId: `agy:${convId.slice(0, 8)}`, mtimeMs: st.mtimeMs, size: st.size });
+  if (connected('agy')) {
+    const agyBrains: string[] = [join(home, '.gemini', 'antigravity-cli', 'brain')];
+    for (const orcaSessions of [
+      join(home, 'Library', 'Application Support', 'orca', 'agy-sessions'),
+      join(home, '.config', 'orca', 'agy-sessions'),
+    ]) {
+      if (!existsSync(orcaSessions)) continue;
+      for (const sessionDir of safeReaddir(orcaSessions)) {
+        agyBrains.push(join(orcaSessions, sessionDir, 'brain'));
       }
     }
-  }
+    const seenAgy = new Set<string>();
+    for (const agyBrain of agyBrains) {
+      if (!existsSync(agyBrain)) continue;
+      for (const convId of safeReaddir(agyBrain)) {
+        const logPath = join(agyBrain, convId, '.system_generated', 'logs', 'transcript.jsonl');
+        if (seenAgy.has(logPath)) continue;
+        const st = safeStat(logPath);
+        if (st && st.isFile() && now - st.mtimeMs <= RECENCY_WINDOW_MS) {
+          seenAgy.add(logPath);
+          found.push({ path: logPath, provider: 'antigravity', sessionId: `agy:${convId.slice(0, 8)}`, mtimeMs: st.mtimeMs, size: st.size });
+        }
+      }
+    }
 
+  }
   // 2. Claude Code (~/.claude/projects/<project>/<session>.jsonl)
   const claudeDir = join(home, '.claude', 'projects');
-  if (existsSync(claudeDir)) {
+  if (connected("claude") && existsSync(claudeDir)) {
     for (const proj of safeReaddir(claudeDir)) {
       const projDir = join(claudeDir, proj);
       for (const file of safeReaddir(projDir)) {
@@ -86,7 +89,7 @@ export function discoverRecentTranscripts(now = Date.now()): Array<{ path: strin
   // 3. Codex CLI (~/.codex/sessions/YYYY/MM/DD/*.jsonl)
   // Do NOT prune parent directories by mtime (year/month folder mtime only updates when a new subfolder is added).
   const codexDir = join(home, '.codex', 'sessions');
-  if (existsSync(codexDir)) {
+  if (connected("codex") && existsSync(codexDir)) {
     const stack: Array<{ dir: string; depth: number }> = [{ dir: codexDir, depth: 0 }];
     while (stack.length) {
       const { dir, depth } = stack.pop()!;

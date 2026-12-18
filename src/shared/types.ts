@@ -317,6 +317,7 @@ export const COUNCIL_AGENTS = ['codex', 'claude', 'agy'] as const;
 export type CouncilAgent = typeof COUNCIL_AGENTS[number];
 export type CouncilPhase = 'answer' | 'feedback' | 'synthesis';
 export interface CouncilRequest {
+  language?: 'ko' | 'en';
   workspacePath?: string;
   prompt: string;
   mode?: 'fast' | 'debate';
@@ -331,7 +332,8 @@ export interface CouncilSpeech {
   bubble: string;
   text: string;
 }
-export interface CouncilRun extends Required<Omit<CouncilRequest, 'workspacePath'>> {
+export interface CouncilRun extends Required<Omit<CouncilRequest, 'workspacePath' | 'language'>> {
+  language?: 'ko' | 'en';
   workspaceName?: string;
   contextFiles?: string[];
   requestedFiles?: string[];

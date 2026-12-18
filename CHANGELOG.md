@@ -2,6 +2,23 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
+## [1.1.0](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.0) — 2026-12-18
+
+- Published the first stable Mac download with Developer ID signing and Apple notarization. The existing diorama CLI and web client are unchanged.
+
+- Added a native Mac dashboard beside the diorama, including workspace registration and local status, goals, Git and service reports.
+- Added 7, 14 and 30 day comparisons. Missing samples stay empty.
+- Added local JSON widgets and an exportable Dashboard Builder skill for project agents.
+- The dashboard is specific to the Mac app. See the [AI Library prompt](https://kyuob.com/blog/#workspace-dashboards) for other systems.
+
+## [1.0.0] — Release candidate
+
+- Added an Apple Silicon desktop app for macOS 13 and later with a new icon, English and Korean setup, resizable main window and menu bar view.
+- Choose which local sessions to follow or start with demo data. A separate helper runs on loopback, handles busy ports and stops when the app exits.
+- Added opt-in login startup and verified updates on quit.
+- Live Council requests now require a short-lived preview and confirmation. Review the context, files, participants and expected calls before sending. Confirmed runs use the approved snapshot without automatic file enrichment.
+- Kept the standalone CLI and added local packaging, isolated startup tests and checks for the signed download.
+
 ## [0.5.0-beta.8] — 2026-12-16
 
 - **Live 3-Engine Council Mode (Phase 2):** Trigger real multi-AI discussions across locally signed-in `Codex`, `Claude`, and `AGY`/`Gemini` CLIs with zero API keys (`💬 회의` drawer, Round 1 parallel answers → Round 2 anonymized peer feedback → moderator synthesis, single-agent synthesis shortcut, and offline Demo mode).
