@@ -41,7 +41,7 @@ struct BoardView: View {
                     Button { model.area = item } label: {
                         HStack(spacing:10) {
                             Image(systemName:item.symbol).frame(width:20)
-                            Text(item.title).fontWeight(model.area == item ? .semibold : .regular)
+                            Text(item.navigationTitle(in:model.snapshot)).fontWeight(model.area == item ? .semibold : .regular)
                             Spacer()
                         }.padding(.horizontal,10).frame(height:32)
                             .foregroundStyle(model.area == item ? accent : Color.primary)
@@ -58,13 +58,13 @@ struct BoardView: View {
             VStack(spacing:0) {
                 HStack(spacing:12) {
                     VStack(alignment:.leading,spacing:4) {
-                        Text(model.area.title).font(.title2.bold())
+                        Text(model.area.navigationTitle(in:model.snapshot)).font(.title2.bold())
                         Text(model.selected?.path ?? tr("이 Mac에서만 수집합니다.","Collected on this Mac only."))
                             .lineLimit(1).truncationMode(.middle).font(.caption).foregroundStyle(.secondary)
                             .help(model.selected?.path ?? "")
                     }
                     Spacer()
-                    if model.selected != nil {
+                    if model.selected != nil && model.area != .custom {
                         Picker("",selection:$days) {
                             ForEach([7,14,30],id:\.self) { d in Text(tr("\(d)일","\(d)d")).tag(d) }
                         }.labelsHidden().pickerStyle(.segmented).frame(width:150)
@@ -93,8 +93,11 @@ struct BoardView: View {
                         Image(systemName:"folder.badge.gearshape").font(.system(size:46,weight:.light)).foregroundStyle(accent)
                         Text(model.loading ? tr("작업공간을 살펴보고 있어요","Reading workspace") :
                                 tr("프로젝트 폴더에서 시작하세요","Start with a project folder")).font(.title2.bold())
-                        Text(tr("선택한 폴더에서 작업, 저장소와 도구 상태를 읽습니다.\n에이전트가 실행 중이 아니어도 사용할 수 있어요.",
-                                "Review tasks, repositories and tools in the folder you choose.\nNo running agent is required."))
+                        Text(model.area == .custom
+                             ? tr("위젯을 추가할 프로젝트 폴더를 선택하세요.\n폴더를 열면 설정 방법을 안내해 드려요.",
+                                  "Choose the project folder for your widgets.\nSetup instructions will appear here.")
+                             : tr("선택한 폴더에서 작업, 저장소와 도구 상태를 읽습니다.\n에이전트가 실행 중이 아니어도 사용할 수 있어요.",
+                                  "Review tasks, repositories and tools in the folder you choose.\nNo running agent is required."))
                             .multilineTextAlignment(.center).foregroundStyle(.secondary)
                         if !model.loading {
                             Button(tr("폴더 선택…","Choose folder…")) { model.choose() }
@@ -112,35 +115,87 @@ struct BoardView: View {
             } message: { Text(tr("앱의 추세 기록도 지워집니다. 프로젝트 파일은 그대로 유지됩니다.","This clears local trends. Project files stay in place.")) }
     }
 
+    private var widgetGuide: some View {
+        VStack(alignment:.leading,spacing:12) {
+            if model.snapshot?.hasWidgets != true {
+                Text(tr("프로젝트에 맞는 위젯 만들기","Set up your first widget"))
+                    .font(.title3.bold())
+                Text(tr("기본 대시보드는 바로 쓸 수 있어요. 더 보고 싶은 정보가 있다면 아래 순서로 추가하세요.",
+                        "Your dashboard is ready. Follow these steps to add your own metrics."))
+                    .foregroundStyle(.secondary)
+            }
+            if let url = skillURL {
+                setupStep(1, tr("설정 스킬 저장하기","Save the setup skill"),
+                          tr("스킬은 위젯 설정 방법이 담긴 폴더예요. 저장하면 Finder에서 바로 찾을 수 있어요.",
+                             "Finder shows the saved folder of instructions for your AI agent.")) {
+                    Button(tr("스킬 저장…","Save skill…")) { model.exportSkill(url) }
+                }
+                Divider()
+                setupStep(2, tr("에이전트에게 요청하기","Ask your agent"),
+                          tr("Codex나 Claude Code에서 같은 프로젝트를 여세요. 스킬 폴더를 첨부하거나 경로를 알려 주세요. 복사한 요청문에 보고 싶은 항목을 덧붙여 보내세요.",
+                             "Open this project in Codex or Claude Code. Share the skill folder or its path. Paste the prompt, add what you want to track and send it.")) {
+                    Button(copied ? tr("복사 완료","Copied") : tr("요청문 복사","Copy prompt")) {
+                        let prompt = tr("첨부한 Cozy Dashboard Builder 스킬에 따라 이 프로젝트의 로컬 요약 자료로 위젯을 만들어 줘. 원하는 지표나 자료 위치가 불분명하면 먼저 물어봐 줘. 기존 설정을 보존하고, 외부 전송이나 명령 실행 없이 누락된 자료는 알려 줘.",
+                                        "Use the attached Cozy Dashboard Builder skill to configure widgets from existing local summaries in this project. Ask me if the metric or source is unclear. Preserve existing settings, skip external transfers and commands, and report missing inputs.")
+                        let clipboard = NSPasteboard.general
+                        clipboard.clearContents()
+                        copied = clipboard.setString(prompt,forType:.string)
+                        if !copied { model.problem = tr("요청문을 다시 복사해 주세요.","Please try copying the prompt again.") }
+                    }
+                    .task(id:copied) {
+                        guard copied else { return }
+                        try? await Task.sleep(for:.seconds(2))
+                        if !Task.isCancelled { copied = false }
+                    }
+                }
+                Text(tr("예시   “최근 테스트 결과에서 실패한 테스트 수를 보여 줘.”",
+                        "Example   “Show how many tests failed in the latest test report.”"))
+                    .font(.callout).textSelection(.enabled).padding(.leading,34)
+                Divider()
+                setupStep(3, tr("위젯 확인하기","View your widgets"),
+                          tr("에이전트가 설정을 저장한 뒤 새로고침하면 ‘내 위젯’과 ‘한눈에 보기’에 표시돼요.",
+                             "After your agent saves, refresh to see My widgets and Overview.")) {
+                    Button(tr("새로고침","Refresh")) { model.refresh() }.disabled(model.loading)
+                }
+            } else {
+                Text(tr("스킬을 찾을 수 없습니다. 배포 파일에서 앱을 다시 복사하세요.",
+                        "Skill unavailable. Restore the app from the download.")).foregroundStyle(.orange)
+            }
+        }
+        .fixedSize(horizontal:false,vertical:true).padding(16).frame(maxWidth:.infinity,alignment:.leading)
+        .background(accent.opacity(0.08),in:RoundedRectangle(cornerRadius:14))
+        .onDisappear { copied = false }
+    }
+
+    private func setupStep<Action: View>(_ number: Int, _ title: String, _ detail: String,
+                                         @ViewBuilder action: () -> Action) -> some View {
+        HStack(alignment:.top,spacing:10) {
+            Text(String(number)).font(.callout.bold()).foregroundStyle(accent)
+                .frame(width:24,height:24).background(accent.opacity(0.14),in:Circle())
+            VStack(alignment:.leading,spacing:5) {
+                HStack {
+                    Text(title).font(.headline)
+                    Spacer(minLength:6)
+                    action()
+                }
+                Text(detail).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            }
+        }
+    }
+
     @ViewBuilder private func contents(_ data: BoardSnapshot) -> some View {
         let area = model.area
         let overview = area == .overview
         let cards = data.cards.filter { overview || $0.area == area }
         let rows = data.rows.filter { $0.area == area || (overview && ($0.tone == .watch || $0.tone == .bad)) }
         if area == .custom {
-            VStack(alignment:.leading,spacing:8) {
-                Label(tr("내 프로젝트에 맞게 구성하기","Make it yours"),systemImage:"slider.horizontal.3").font(.headline)
-                Text(tr("에이전트에게 표시할 지표와 로컬 자료 위치를 알려 주세요. 구성을 저장한 뒤 새로고침하면 이곳에 나타납니다.",
-                        "Tell your agent which metrics and local data to use. Refresh after saving the layout."))
-                    .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-                if let url = skillURL {
-                    HStack {
-                        Button(tr("스킬 사본 저장…","Save skill copy…")) { model.exportSkill(url) }
-                        Button(copied ? tr("복사됨","Copied") : tr("요청문 복사","Copy prompt")) {
-                            let prompt = tr("첨부한 Cozy Dashboard Builder 스킬을 읽고 이 프로젝트에서 이미 수집하는 로컬 요약을 이용해 내 위젯을 구성해 줘. 기존 설정을 보존하고, 외부 전송이나 명령 실행 없이 누락된 지표는 알려 줘.",
-                                            "Use the attached Cozy Dashboard Builder skill to configure widgets from existing local summaries in this project. Preserve existing settings, skip external transfers and commands, and report missing inputs.")
-                            let clipboard = NSPasteboard.general
-                            clipboard.clearContents()
-                            copied = clipboard.setString(prompt,forType:.string)
-                        }
-                    }
-                    Text(tr("스킬 폴더와 복사한 요청문을 사용하는 에이전트에게 직접 전달하세요.",
-                            "Give the skill folder and copied prompt to your agent.")).font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text(tr("스킬을 찾을 수 없습니다. 배포 파일에서 앱을 다시 복사하세요.",
-                            "Skill unavailable. Restore the app from the download.")).foregroundStyle(.orange)
-                }
-            }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(accent.opacity(0.08),in:RoundedRectangle(cornerRadius:14))
+            if data.hasWidgets {
+                DisclosureGroup(tr("위젯 추가 및 변경 방법","How to add or edit widgets")) {
+                    widgetGuide.padding(.top,8)
+                }.id(data.root.id)
+            } else {
+                widgetGuide.id(data.root.id)
+            }
         }
         if area == .services {
             HStack {

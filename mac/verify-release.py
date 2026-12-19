@@ -90,7 +90,7 @@ def verify(app, approved, smoke):
         require((app/"Contents/Resources"/skill/item).read_bytes()==(root/"skills"/skill/item).read_bytes(),"builder resources differ")
     info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
     require(info["CFBundleIdentifier"] == "dev.cozyharness.menubar" and
-            info["CFBundleShortVersionString"] == version and info["CFBundleVersion"] == "110" and
+            info["CFBundleShortVersionString"] == version and info["CFBundleVersion"] == "111" and
             info["LSMinimumSystemVersion"] == "13.0",
             "unexpected bundle identity, target or version")
     teams = set()

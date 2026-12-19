@@ -3,7 +3,7 @@
 ## 한국어
 
 1. Apple Silicon Mac에서 macOS 13 이상을 사용하세요. 기존 버전이 실행 중이면 메뉴 막대에서 먼저 종료합니다.
-2. `CozyHarness-1.1.0-arm64.zip`을 풀고 `CozyHarness.app`을 응용 프로그램 폴더로 옮겨 엽니다. Bun이나 Xcode를 따로 설치할 필요가 없습니다.
+2. DMG를 열거나 ZIP의 압축을 풀고 `CozyHarness.app`을 응용 프로그램 폴더로 옮겨 엽니다. Bun이나 Xcode를 따로 설치할 필요가 없습니다.
 3. **시작하기**를 누르고 **데모만 사용**을 선택해 둘러보세요. 실제 세션을 보려면 Codex, Claude Code, Antigravity / Gemini 중 원하는 항목을 선택합니다. ‘설치 감지’는 실행 파일을 찾았다는 뜻입니다. 로그인이나 잔여 사용량은 확인하지 않습니다.
 4. 메뉴 막대를 누르면 작은 화면이 열립니다. 오른쪽 클릭으로 메인 창, 설정, 도구 연결, 테마, 이름표, 말풍선, 소리와 종료 메뉴를 엽니다. 도구 선택 변경은 앱을 종료하고 다시 열 때 적용됩니다.
 5. **설정**에서 로그인 시 열기, 메뉴 막대로만 시작, 자동 업데이트를 각각 선택합니다. macOS가 승인을 요구하면 시스템 설정에서 허용하세요. 업데이트를 켜면 시작할 때와 이후 하루마다 GitHub에 접속해 새 버전을 확인합니다. 검증한 업데이트는 앱을 종료할 때 설치합니다.
@@ -20,7 +20,12 @@
 - **저장소**는 설치된 Git으로 작업 트리와 로컬 추적 정보를 읽습니다. 원격에서 가져오지 않으므로 마지막 동기화 이후 원격 변경은 모릅니다. 별도 작업 트리와 일부 사용자 설정이 있는 저장소는 제외됩니다. 폴더 수정일은 마지막 코드 변경일과 다를 수 있습니다.
 - **서비스**에서 감시 도구가 작성한 JSON 보고서를 직접 연결할 수 있습니다. 30분 넘게 새 보고가 없으면 현재 상태를 미확인으로 표시합니다.
 - **활동 기록**에는 최대 31일치 일별 수치가 이 Mac에 저장됩니다. 점은 기록이 없는 날입니다. **목록에서 제거**는 등록 정보, 보고서 연결과 앱의 추세 기록을 지웁니다. 원본 프로젝트에는 영향을 주지 않습니다.
-- **내 위젯**에서 **스킬 사본 저장**을 누르세요. 저장한 스킬과 복사한 요청문을 프로젝트 담당 에이전트에 전달하고 원하는 지표를 알려 주세요. 구성이 저장되면 새로고침하세요. 대시보드는 직접 에이전트를 호출하거나 프로젝트 스크립트를 실행하지 않습니다.
+- **위젯 초기 설정**은 원하는 정보를 더 보고 싶을 때만 사용하세요. 기본 대시보드는 폴더를 고르면 바로 쓸 수 있습니다.
+  1. **스킬 저장**을 눌러 위젯 설정 안내가 담긴 폴더를 저장하세요. Finder에서 저장한 폴더가 선택됩니다.
+  2. Codex나 Claude Code에서 같은 프로젝트를 열고 저장한 폴더를 첨부하거나 경로를 알려 주세요. **요청문 복사**를 눌러 대화에 붙여 넣고, 원하는 정보와 자료 위치를 덧붙여 보내세요.
+  3. 에이전트가 설정을 저장하면 **새로고침**을 누르세요. 메뉴가 **내 위젯**으로 바뀌고 **한눈에 보기**에도 위젯이 나타납니다. 나중에 **위젯 추가 및 변경 방법**을 열어 안내를 다시 볼 수 있습니다.
+
+대시보드는 직접 에이전트를 호출하거나 프로젝트 스크립트를 실행하지 않습니다.
 
 다른 운영체제에서는 [AI 도서관의 프롬프트](https://kyuob.com/blog/#workspace-dashboards)를 자신의 에이전트에게 전달하세요.
 
@@ -32,7 +37,7 @@
 
 ## English
 
-On Apple Silicon with macOS 13 or later, quit the previous version, unzip `CozyHarness-1.1.0-arm64.zip`, move `CozyHarness.app` to Applications and open it. Bun is bundled. Click **Get started** and choose **Demo only** for a first look. Connect individual tools to watch recent local sessions. Detection checks for executables. Sign in to each CLI yourself before a live meeting.
+On Apple Silicon with macOS 13 or later, quit the previous version, open the DMG or extract the ZIP, move `CozyHarness.app` to Applications and open it. Bun is bundled. Click **Get started** and choose **Demo only** for a first look. Connect individual tools to watch recent local sessions. Detection checks for executables. Sign in to each CLI yourself before a live meeting.
 
 Click the menu bar item for a compact view. Right-click for the main window, settings, tool selection, themes, nameplates, banter, sound and Quit. New connections take effect on relaunch. Open at login, menu-bar-only startup and automatic updates are optional. Approve the login item in System Settings if prompted.
 
@@ -49,7 +54,13 @@ Choose **Dashboard** in the main window or right-click the menu bar item. Use �
 
 Git uses local tracking information. Linked worktrees and some custom configurations are excluded. Folder modification times can differ from the most recent code change. Connect a monitor report under **Services**. Reports older than 30 minutes are marked stale. The app keeps up to 31 days of numerical history on your Mac. Dots mark missing samples. Forgetting a folder removes the registration, report link and local trends while preserving the project.
 
-Under **My widgets**, save a copy of the skill, copy the prompt and give both to your project agent. Refresh after it configures local data. The dashboard runs no project scripts or model calls. On other operating systems use the [AI Library prompt](https://kyuob.com/blog/#workspace-dashboards) with your own agent.
+**Widget setup** is optional. Choose a folder to use the built-in dashboard.
+
+1. Click **Save skill**. Finder selects the folder containing the setup instructions.
+2. Open the same project in Codex or Claude Code and share the saved folder or its path. Click **Copy prompt**, paste it into the chat and add the metric and data source you want to use.
+3. Click **Refresh** after your agent saves the settings. The menu changes to **My widgets**. The widgets also appear in **Overview**. Open **How to add or edit widgets** to see the instructions again.
+
+The dashboard runs no project scripts or model calls. On other operating systems use the [AI Library prompt](https://kyuob.com/blog/#workspace-dashboards) with your own agent.
 
 ## Build from source
 

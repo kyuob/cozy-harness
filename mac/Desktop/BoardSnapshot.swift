@@ -3,6 +3,12 @@ import Foundation
 enum BoardArea: String, CaseIterable, Identifiable, Sendable {
     case overview, work, repositories, projects, harness, services, timeline, custom
     var id: String { rawValue }
+    func navigationTitle(in snapshot: BoardSnapshot?) -> String {
+        if self == .custom && snapshot?.hasWidgets != true {
+            return tr("위젯 초기 설정","Widget setup")
+        }
+        return title
+    }
     var title: String {
         switch self {
         case .overview: return tr("한눈에 보기","Overview")
@@ -24,7 +30,7 @@ enum BoardArea: String, CaseIterable, Identifiable, Sendable {
         case .harness: return "wrench.and.screwdriver"
         case .services: return "waveform.path.ecg"
         case .timeline: return "clock"
-        case .custom: return "square.grid.3x1.below.line.grid.1x2"
+        case .custom: return "slider.horizontal.3"
         }
     }
 }
@@ -51,6 +57,7 @@ struct BoardSnapshot: Sendable {
     let root: BoardRoot
     let when: Date
     var cards: [BoardCard] = []
+    var hasWidgets: Bool { cards.contains { $0.area == .custom } }
     var rows: [BoardRow] = []
     var partial = false
     var history: [BoardDay] = []

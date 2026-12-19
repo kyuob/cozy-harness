@@ -10,11 +10,11 @@ Cozy Harness is an open-source **2.5D miniature diorama AI agent harness** that 
 
 ### Mac app
 
-**[Download Cozy Harness 1.1.0 for Mac](https://github.com/kyuob/cozy-harness/releases/download/v1.1.0/CozyHarness-1.1.0-arm64.zip)** · Apple Silicon · macOS 13 or later · [Release notes and checksums](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.0)
+**[Download Cozy Harness 1.1.1 for Mac](https://github.com/kyuob/cozy-harness/releases/download/v1.1.1/CozyHarness-1.1.1-arm64.zip)** · Apple Silicon · macOS 13 or later · [Release notes and checksums](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.1)
 
 Unzip the download and move `CozyHarness.app` to Applications. Open it and choose Demo only or connect your local tools. The runtime is included. See the [Mac guide](mac/README.md) for the menu bar, privacy and updates.
 
-Switch between Diorama and Dashboard with ⌘1 and ⌘2. Choose a project folder to review tasks, repositories, services, history and custom widgets. Dashboard is a Mac app feature. The existing diorama CLI remains available. For a dashboard on other operating systems use the [AI Library prompt](https://kyuob.com/blog/#workspace-dashboards) with your own agent.
+Switch between Diorama and Dashboard with ⌘1 and ⌘2. Choose a project folder to review tasks, repositories, services, history and custom widgets. Start with **Widget setup**. After you add widgets and refresh, the menu becomes **My widgets**. Dashboard is a Mac app feature. The existing diorama CLI remains available. For a dashboard on other operating systems use the [AI Library prompt](https://kyuob.com/blog/#workspace-dashboards) with your own agent.
 
 ### Standalone diorama CLI
 
@@ -128,11 +128,11 @@ Cozy Harness는 Claude Code, Codex CLI, Antigravity CLI 등 AI 코딩 에이전�
 
 ### Mac 앱
 
-**[Cozy Harness 1.1.0 Mac 앱 다운로드](https://github.com/kyuob/cozy-harness/releases/download/v1.1.0/CozyHarness-1.1.0-arm64.zip)** · Apple Silicon · macOS 13 이상 · [릴리스 노트와 체크섬](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.0)
+**[Cozy Harness 1.1.1 Mac 앱 다운로드](https://github.com/kyuob/cozy-harness/releases/download/v1.1.1/CozyHarness-1.1.1-arm64.zip)** · Apple Silicon · macOS 13 이상 · [릴리스 노트와 체크섬](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.1)
 
 압축을 풀고 `CozyHarness.app`을 응용 프로그램 폴더로 옮겨 실행하세요. 첫 화면에서 데모로 둘러보거나 사용할 도구만 연결하면 됩니다. Bun은 앱에 들어 있습니다. [Mac 사용 안내](mac/README.md)에서 메뉴 막대와 기록 보관, 업데이트 방법을 확인할 수 있습니다.
 
-⌘1로 디오라마, ⌘2로 대시보드를 엽니다. 프로젝트 폴더를 선택하면 작업, 저장소, 서비스, 기간별 기록과 내 위젯을 볼 수 있습니다. 대시보드는 Mac 전용이며 기존 디오라마 CLI도 계속 지원합니다. 다른 운영체제에서 대시보드가 필요하면 [AI 도서관의 프롬프트](https://kyuob.com/blog/#workspace-dashboards)를 자신의 에이전트에게 전달하세요.
+⌘1로 디오라마, ⌘2로 대시보드를 엽니다. 프로젝트 폴더를 선택하면 작업, 저장소, 서비스, 기간별 기록을 볼 수 있습니다. **위젯 초기 설정**을 따라 위젯을 추가하고 새로고침하면 메뉴가 **내 위젯**으로 바뀝니다. 대시보드는 Mac 전용이며 기존 디오라마 CLI도 계속 지원합니다. 다른 운영체제에서 대시보드가 필요하면 [AI 도서관의 프롬프트](https://kyuob.com/blog/#workspace-dashboards)를 자신의 에이전트에게 전달하세요.
 
 ### 독립 실행 디오라마 CLI
 

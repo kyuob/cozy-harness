@@ -169,7 +169,7 @@ import UniformTypeIdentifiers
         problem = nil
         selected = root
         snapshot = nil
-        area = .overview
+        if area != .custom || root == nil { area = .overview }
         refresh()
         defaults.set(root?.id.uuidString, forKey: "boardSelection")
     }

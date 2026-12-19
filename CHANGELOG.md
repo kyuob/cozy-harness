@@ -2,6 +2,11 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
+## [1.1.1](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.1) — 2026-12-19
+
+- The Mac dashboard now shows **Widget setup** until the selected folder has widgets. Three steps explain how to save the skill, share the prompt with your project agent and refresh the dashboard.
+- Switching folders keeps setup open. Once widgets appear, the menu changes to **My widgets** and you can reopen the instructions above the cards.
+
 ## [1.1.0](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.0) — 2026-12-18
 
 - Published the first stable Mac download with Developer ID signing and Apple notarization. The existing diorama CLI and web client are unchanged.

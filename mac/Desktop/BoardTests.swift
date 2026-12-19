@@ -57,8 +57,12 @@ enum BoardTests {
         try write(".cozy/data/status.json",#"{"build":{"health":"ok","count":true}}"#)
         let scope = try BoardFiles(root)
         var widgetPreview = BoardSnapshot(root:root,when:Date())
+        let setupTitle = tr("위젯 초기 설정","Widget setup")
+        try Checks.ensure(BoardArea.custom.navigationTitle(in:nil) == setupTitle)
+        try Checks.ensure(BoardArea.custom.navigationTitle(in:widgetPreview) == setupTitle)
         widgetPreview.widgets(scope)
         try Checks.ensure(widgetPreview.cards.first?.tone == .unknown)
+        try Checks.ensure(BoardArea.custom.navigationTitle(in:widgetPreview) == tr("내 위젯","My widgets"))
         try write(".cozy/data/status.json",#"{"build":{"health":"ok","count":2}}"#)
         widgetPreview.cards = []
         widgetPreview.widgets(scope)
@@ -117,11 +121,15 @@ enum BoardTests {
         try Checks.ensure(try BoardFiles(mirror).data("status.json") == nil)
         let empty = try BoardSnapshot.read(mirror)
         try Checks.ensure(empty.cards.allSatisfy { ["disk","projects"].contains($0.id) })
+        try Checks.ensure(BoardArea.custom.navigationTitle(in:empty) == setupTitle)
+        model.area = .custom
         model.display(true)
         try model.add(dir.appendingPathComponent("Mirror"))
         let timeout = Date().addingTimeInterval(6)
         while model.loading && timeout > Date() { RunLoop.current.run(until:Date().addingTimeInterval(0.05)) }
         try Checks.ensure(model.snapshot?.root.name == "Mirror" && model.snapshot?.rows.isEmpty == true)
+        try Checks.ensure(model.area == .custom && model.area.navigationTitle(in:model.snapshot) == setupTitle)
+        try preview(model,skill:skill,path:ProcessInfo.processInfo.environment["COZY_BOARD_PREVIEW"].map { $0 + ".setup" },areas:[.custom])
         model.display(false)
         guard let selected = model.selected else { throw BoardFailure.invalid }
         let record = BoardHistory(location:tmp.appendingPathComponent("archive")).url(selected)
@@ -140,6 +148,7 @@ enum BoardTests {
         var rejected = BoardSnapshot(root:root,when:Date())
         rejected.widgets(try BoardFiles(root))
         try Checks.ensure(rejected.cards.isEmpty && rejected.rows.first?.tone == .watch)
+        try Checks.ensure(BoardArea.custom.navigationTitle(in:rejected) == setupTitle)
         print("Hard links, oversized input, invalid layouts and rapid workspace switch OK")
         let fs = try BoardFiles(root)
         try Checks.ensure(fs.children() == ["Example","Mirror"] && fs.text("Example/README.md") == "ok")
@@ -165,7 +174,7 @@ enum BoardTests {
         try Checks.ensure((try? BoardFiles(root)) == nil)
         print("Scoped workspace discovery and replacement checks OK")
     }
-    @MainActor static func preview(_ model: BoardModel, skill: URL, path: String?) throws {
+    @MainActor static func preview(_ model: BoardModel, skill: URL, path: String?, areas: [BoardArea] = BoardArea.allCases) throws {
         _ = NSApplication.shared
         model.display(true)
         let deadline = Date().addingTimeInterval(8)
@@ -179,7 +188,7 @@ enum BoardTests {
         window.displayIfNeeded()
         RunLoop.current.run(until:Date().addingTimeInterval(0.3))
         view.layoutSubtreeIfNeeded()
-        for area in BoardArea.allCases {
+        for area in areas {
             model.area = area
             if area != .overview { window.setContentSize(NSSize(width:780,height:450)) }
             RunLoop.current.run(until:Date().addingTimeInterval(0.065))
@@ -192,7 +201,7 @@ enum BoardTests {
                 try bitmap.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:file))
             }
         }
-        print("Native offscreen view render OK for all eight sections")
+        print("Native offscreen view render OK for \(areas.count) section(s)")
         model.display(false)
     }
 }

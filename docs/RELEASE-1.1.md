@@ -1,11 +1,15 @@
 # Cozy Harness 1.1 for Mac
 
-[Download version 1.1.0, build 110](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.0) for Apple Silicon with macOS 13 or later. See [Mac setup](../mac/README.md) for upgrade and usage instructions. On other systems use the existing [AI Library prompt](https://kyuob.com/blog/#workspace-dashboards) with your agent.
+[Download version 1.1.1, build 111](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.1) for Apple Silicon with macOS 13 or later. See [Mac setup](../mac/README.md) for upgrade and usage instructions. On other systems use the existing [AI Library prompt](https://kyuob.com/blog/#workspace-dashboards) with your agent.
+
+Version 1.1.1 adds a three-step **Widget setup** guide for folders without widgets. After the project agent saves the widget configuration, refresh to see **My widgets**. You can reopen the guide above your widgets.
 
 ## What ships
 
-- `CozyHarness-1.1.0-arm64.zip` contains the Developer ID app, its helper, the diorama and the five Dashboard Builder files.
-- `CozyHarness-1.1.0-source.zip` includes the [builder skill](../skills/cozy-dashboard-builder/SKILL.md), project code, dependency lock, themes, icon, tests and licenses. Source builds are ad-hoc signed.
+- `CozyHarness-1.1.1-arm64.dmg` contains the same signed and notarized app as the ZIP and a shortcut to Applications. The disk image itself is unsigned. Verify the image with `shasum -a 256 -c CozyHarness-1.1.1-arm64.dmg.sha256`.
+
+- `CozyHarness-1.1.1-arm64.zip` contains the Developer ID app, its helper, the diorama and the five Dashboard Builder files.
+- `CozyHarness-1.1.1-source.zip` includes the [builder skill](../skills/cozy-dashboard-builder/SKILL.md), project code, dependency lock, themes, icon, tests and licenses. Source builds are ad-hoc signed.
 - Run `shasum -a 256 -c SHA256SUMS` from the folder containing both ZIPs. Extract the app and check it from the parent folder.
 
 ```sh
@@ -31,9 +35,9 @@ The native dashboard uses the folders registered in this app. The local web serv
 
 ## Maintainer checks
 
-Run the [source checks](../mac/README.md) in a logged-in Mac session. The native tests use disposable fixtures. They check all eight dashboard sections offscreen, file boundaries, cancellation, trend calculations, widget examples and helper lifetime. Use the same approved Developer ID procedure as [1.0](RELEASE-1.0.md), with the current output directory `dist/mac-11`, build 110 and version 1.1.0. Keep the private Xcode archive under `dist/mac-11/apple/CozyHarness.xcarchive` and the exported app under `dist/mac-11/apple/approved/`. Package it with `mac/package.py` using stored regular entries. From the original checkout run `python3 -B mac/verify-release.py` after generating the checksum manifest. It checks the private Apple receipt, both executables, bundled skill files, update reader and system extractor. Verify a fresh source extraction separately.
+Run the [source checks](../mac/README.md) in a logged-in Mac session. The native tests use disposable fixtures. They check all eight dashboard sections offscreen, file boundaries, cancellation, trend calculations, widget examples and helper lifetime. Use the same approved Developer ID procedure as [1.0](RELEASE-1.0.md), with the current output directory `dist/mac-11`, build 111 and version 1.1.1. Keep the private Xcode archive under `dist/mac-11/apple/CozyHarness.xcarchive` and the exported app under `dist/mac-11/apple/approved/`. Package it with `mac/package.py` using stored regular entries. From the original checkout run `python3 -B mac/verify-release.py` after generating the checksum manifest. It checks the private Apple receipt, both executables, bundled skill files, update reader and system extractor. Verify a fresh source extraction separately.
 
-On macOS 26.7.2, Apple accepted the notarization without issues. Both the app and helper are covered. System and updater extraction matched. Gatekeeper checks used local copies with a quarantine attribute. The 1.1 app satisfied the 1.0 designated signing requirement.
+On macOS 26.7.2, Apple accepted the notarization without issues. Both the app and helper are covered. System and updater extraction matched. Gatekeeper checks used local copies with a quarantine attribute. The 1.1.1 app satisfied the 1.1.0 designated signing requirement.
 
 The deployment target is checked in both binaries. Browser download, Finder extraction and first launch on another Mac, a macOS 13 hardware run, interactive folder-picker flows and the live public update remain unverified. Keep a prior verified download to allow manual rollback.
 
