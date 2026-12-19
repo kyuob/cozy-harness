@@ -2,6 +2,10 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
+## [1.1.2](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.2) — 2026-12-19
+
+- Check for a new release from the menu bar or Settings, even with automatic updates off. Open the verified release link to download a DMG. Previously chosen update preferences are preserved.
+
 ## [1.1.1](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.1) — 2026-12-19
 
 - The Mac dashboard now shows **Widget setup** until the selected folder has widgets. Three steps explain how to save the skill, share the prompt with your project agent and refresh the dashboard.

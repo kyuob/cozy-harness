@@ -10,7 +10,7 @@ Cozy Harness is an open-source **2.5D miniature diorama AI agent harness** that 
 
 ### Mac app
 
-**[Download Cozy Harness 1.1.1 for Mac](https://github.com/kyuob/cozy-harness/releases/download/v1.1.1/CozyHarness-1.1.1-arm64.zip)** · Apple Silicon · macOS 13 or later · [Release notes and checksums](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.1)
+**[Download Cozy Harness 1.1.2 for Mac](https://github.com/kyuob/cozy-harness/releases/download/v1.1.2/CozyHarness-1.1.2-arm64.zip)** · Apple Silicon · macOS 13 or later · [Release notes and checksums](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.2)
 
 Unzip the download and move `CozyHarness.app` to Applications. Open it and choose Demo only or connect your local tools. The runtime is included. See the [Mac guide](mac/README.md) for the menu bar, privacy and updates.
 
@@ -128,7 +128,7 @@ Cozy Harness는 Claude Code, Codex CLI, Antigravity CLI 등 AI 코딩 에이전�
 
 ### Mac 앱
 
-**[Cozy Harness 1.1.1 Mac 앱 다운로드](https://github.com/kyuob/cozy-harness/releases/download/v1.1.1/CozyHarness-1.1.1-arm64.zip)** · Apple Silicon · macOS 13 이상 · [릴리스 노트와 체크섬](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.1)
+**[Cozy Harness 1.1.2 Mac 앱 다운로드](https://github.com/kyuob/cozy-harness/releases/download/v1.1.2/CozyHarness-1.1.2-arm64.zip)** · Apple Silicon · macOS 13 이상 · [릴리스 노트와 체크섬](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.2)
 
 압축을 풀고 `CozyHarness.app`을 응용 프로그램 폴더로 옮겨 실행하세요. 첫 화면에서 데모로 둘러보거나 사용할 도구만 연결하면 됩니다. Bun은 앱에 들어 있습니다. [Mac 사용 안내](mac/README.md)에서 메뉴 막대와 기록 보관, 업데이트 방법을 확인할 수 있습니다.
 

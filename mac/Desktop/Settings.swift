@@ -5,7 +5,6 @@ struct SettingsView: View {
     @ObservedObject var updates: Updates
     let connect: () -> Void
     @AppStorage("barOnly", store: Pref.d) var barOnly = false
-    @AppStorage("autoUpdate", store: Pref.d) var automatic = false
     @State private var loginStatus = SMAppService.mainApp.status
     @State private var loginError = false
     var body: some View {
@@ -29,12 +28,12 @@ struct SettingsView: View {
                 Button(tr("연결할 도구 선택…", "Choose tools…"), action: connect)
             }
             Section("Cozy Harness " + Release.version) {
-                Toggle(tr("자동 업데이트", "Automatic updates"), isOn: $automatic)
-                    .onChange(of: automatic) { _ in updates.configure() }
+                Button(tr("업데이트 확인…", "Check for Updates…")) { UpdateWindow.shared.open() }
+                Toggle(tr("자동 업데이트", "Automatic updates"), isOn: Binding(get: { updates.enabled }, set: updates.setEnabled))
                 Text(tr("실행 시와 이후 매일 GitHub에서 새 버전을 확인합니다. 서명을 검증한 뒤 앱 종료 시 설치합니다.",
                         "Check GitHub on launch and daily. Install verified updates when you quit."))
                     .fixedSize(horizontal: false, vertical: true).foregroundStyle(.secondary)
-                if automatic {
+                if updates.enabled {
                     HStack {
                         Text(updates.message).font(.callout)
                         Spacer()
@@ -42,7 +41,7 @@ struct SettingsView: View {
                     }
                 }
             }
-        }.formStyle(.grouped).frame(width: 480, height: 390)
+        }.formStyle(.grouped).frame(width: 480, height: 450)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             loginStatus = SMAppService.mainApp.status
         }

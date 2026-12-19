@@ -6,7 +6,6 @@ import SwiftUI
 enum UpdateProblem: Error { case rejected, installLocation }
 enum Release {
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
-    static let feed = "https://api.github.com/repos/kyuob/cozy-harness/releases/latest"
     static func numbers(_ v: String) -> [Int]? {
         guard v.range(of: #"^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$"#, options: .regularExpression) != nil else { return nil }
         return v.split(separator: ".").compactMap { Int($0) }
@@ -52,7 +51,7 @@ enum Release {
 
     static var canInstall: Bool {
         let current = Bundle.main.bundleURL
-        return !current.path.contains("/AppTranslocation/") && !current.path.hasPrefix("/Volumes/") &&
+        return current.pathExtension == "app" && !current.path.contains("/AppTranslocation/") && !current.path.hasPrefix("/Volumes/") &&
             FileManager.default.isWritableFile(atPath: current.deletingLastPathComponent().path)
     }
 
@@ -80,107 +79,166 @@ enum Release {
         policy.waitUntilExit()
         guard policy.terminationStatus == 0 else { throw UpdateProblem.rejected }
     }
+}
 
-    struct Feed: Decodable {
-        let tag_name: String
-        let draft, prerelease: Bool
-        struct Asset: Decodable { let name: String; let size: Int; let digest: String? }
-        let assets: [Asset]
-    }
-
+extension Release {
     static func fetch() async throws -> (URL, String)? {
-        guard let feedURL = URL(string: feed) else { throw UpdateProblem.rejected }
-        let session = URLSession(configuration: .ephemeral)
+        let data = try await ReleaseStatus.response()
+        let state = ReleaseStatus.parse(data, installed: version)
+        if state == .current { return nil }
+        guard case let .newer(tag, _) = state,
+              let feed = try? JSONDecoder().decode(ReleaseStatus.Feed.self, from: data),
+              let zip = ReleaseStatus.archive(tag),
+              let asset = feed.assets?.first(where: { $0.name == zip.lastPathComponent }),
+              asset.state == "uploaded", asset.browser_download_url == zip.absoluteString,
+              (1...160_000_000).contains(asset.size), let digest = asset.digest, digest.hasPrefix("sha256:")
+        else { throw UpdateProblem.rejected }
+        try Task.checkCancellation()
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        config.timeoutIntervalForResource = 240
+        let session = URLSession(configuration: config)
         defer { session.invalidateAndCancel() }
-        let (json, response) = try await session.data(from: feedURL)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateProblem.rejected }
-        let result = try JSONDecoder().decode(Feed.self, from: json)
-        let next = String(result.tag_name.dropFirst())
-        guard result.tag_name.hasPrefix("v"), !result.draft, !result.prerelease, newer(next) else { return nil }
-        let filename = "CozyHarness-\(next)-arm64.zip"
-        guard let asset = result.assets.first(where: { $0.name == filename }),
-              (1...160_000_000).contains(asset.size), let digest = asset.digest,
-              let url = URL(string: "https://github.com/kyuob/cozy-harness/releases/download/v\(next)/" + filename)
-        else { throw UpdateProblem.rejected }
-        let (file, resp) = try await session.download(from: url)
+        let (file, response) = try await session.download(from: zip)
         defer { try? FileManager.default.removeItem(at: file) }
-        guard (resp as? HTTPURLResponse)?.statusCode == 200, resp.url?.scheme == "https",
+        guard (response as? HTTPURLResponse)?.statusCode == 200, response.url?.scheme == "https",
               try file.resourceValues(forKeys: [.fileSizeKey]).fileSize == asset.size else { throw UpdateProblem.rejected }
-        let data = try Data(contentsOf: file, options: .mappedIfSafe)
-        guard "sha256:" + SHA256.hash(data: data).map({ String(format:"%02x",$0) }).joined() == digest
-        else { throw UpdateProblem.rejected }
-        let staging = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
-            appropriateFor: Bundle.main.bundleURL, create: true)
+        let archive = try Data(contentsOf: file)
+        try validate(archive, digest: digest)
+        try Task.checkCancellation()
+        let fm = FileManager.default
+        let stage = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                               appropriateFor: Bundle.main.bundleURL, create: true)
         do {
-            let app = try unpack(data, into: staging.appendingPathComponent("update"))
+            let app = try unpack(archive, into: stage.appendingPathComponent("update"))
+            let next = String(tag.dropFirst())
             try verify(app, version: next)
+            try Task.checkCancellation()
             return (app, next)
         } catch {
-            try? FileManager.default.removeItem(at: staging)
+            try? fm.removeItem(at: stage)
             throw error
         }
+    }
+
+    static func validate(_ data: Data, digest: String) throws {
+        let computed = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard "sha256:" + computed == digest else { throw UpdateProblem.rejected }
+    }
+
+    // Another process or a manual install may have replaced the app since launch.
+    static func unchanged(_ app: URL) -> Bool {
+        guard let data = try? Data(contentsOf: app.appendingPathComponent("Contents/Info.plist")),
+              let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let id = Bundle.main.bundleIdentifier, info["CFBundleIdentifier"] as? String == id,
+              info["CFBundleShortVersionString"] as? String == version else { return false }
+        return true
     }
 }
 
 @MainActor final class Updates: ObservableObject {
-    @Published var busy = false
-    @Published var message = ""
+    static let shared = Updates()
+    @Published private(set) var enabled: Bool
+    @Published private(set) var busy = false
+    @Published private var progress = ""
+    @Published private var previousFailure = false
+    var message: String {
+        let notice = updateText("지난 설치에 실패해 기존 버전을 유지했어요.", "Previous installation failed. Your app was kept.")
+        return previousFailure ? notice + " " + progress : progress
+    }
+    private let defaults: UserDefaults
+    private var timer: Timer?
+    private var task: Task<Void, Never>?
     private var pending: (URL, String)?
-    private var schedule: Timer?
-    var enabled: Bool { Pref.d.bool(forKey: "autoUpdate") }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        enabled = defaults.bool(forKey: "autoUpdate")
+    }
+
+    func setEnabled(_ value: Bool) {
+        guard value != enabled else { return }
+        enabled = value
+        defaults.set(value, forKey: "autoUpdate")
+        configure()
+    }
 
     func configure() {
-        schedule?.invalidate()
-        if enabled {
-            check()
-            schedule = Timer.scheduledTimer(withTimeInterval: 86400, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.check() }
-            }
-        } else {
+        timer?.invalidate()
+        timer = nil
+        guard enabled else {
+            task?.cancel()
+            task = nil
+            busy = false
             discard()
-            message = ""
-        }
-    }
-    func check() {
-        guard enabled, !busy, pending == nil else { return }
-        if Pref.d.bool(forKey: "installFailed") {
-            Pref.d.removeObject(forKey: "installFailed")
-            message = tr("기존 버전을 유지했습니다. 설치 위치와 권한을 확인하세요.", "Kept the current version. Check its location and permissions.")
+            previousFailure = false
+            progress = ""
+            defaults.removeObject(forKey: "installFailed")
             return
         }
+        check()
+        timer = Timer.scheduledTimer(withTimeInterval: 86400, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.check() }
+        }
+    }
+
+    func check() {
+        guard enabled, !busy, pending == nil else { return }
+        if defaults.bool(forKey: "installFailed") {
+            defaults.removeObject(forKey: "installFailed")
+            previousFailure = true
+        }
         guard Release.canInstall else {
-            message = tr("쓰기가 가능한 응용 프로그램 폴더에서 실행하세요.", "Run from a writable Applications folder.")
+            progress = updateText("응용 프로그램 폴더로 옮긴 뒤 다시 실행하세요.", "Move the app to Applications and reopen it.")
             return
         }
         busy = true
-        message = tr("새 버전을 확인하는 중…","Checking for updates…")
-        Task {
-            defer { busy = false }
+        progress = updateText("새 버전을 확인하는 중…", "Checking for updates…")
+        task = Task {
+            defer { if !Task.isCancelled { busy = false; task = nil } }
             do {
-                pending = try await Release.fetch()
-                guard enabled else { discard(); message = ""; return }
-                message = pending == nil ? tr("최신 버전입니다.","Up to date.") :
-                    tr("종료할 때 업데이트를 설치합니다.","Update will install when you quit.")
-            } catch is URLError { message = tr("네트워크 연결을 확인하세요.", "Check your network connection.") }
-            catch { message = tr("업데이트를 확인하지 못했습니다.","Couldn’t verify the update.") }
+                let next = try await Release.fetch()
+                guard !Task.isCancelled && enabled else {
+                    if let next { Self.clean(next.0) }
+                    return
+                }
+                pending = next
+                if let next {
+                    progress = updateText("종료할 때 \(next.1) 버전을 설치해요.", "Version \(next.1) will install when you quit.")
+                } else {
+                    progress = updateText("새 업데이트가 없어요.", "No update available.")
+                }
+            } catch {
+                if !Task.isCancelled {
+                    progress = updateText("업데이트를 확인하거나 준비할 수 없어요.", "Unable to check or prepare the update.")
+                }
+            }
         }
     }
-    func discard() {
-        if let (app, _) = pending {
-            try? FileManager.default.removeItem(at: app.deletingLastPathComponent().deletingLastPathComponent())
-        }
+
+    private static func clean(_ app: URL) {
+        try? FileManager.default.removeItem(at: app.deletingLastPathComponent().deletingLastPathComponent())
+    }
+
+    private func discard() {
+        if let (app, _) = pending { Self.clean(app) }
         pending = nil
     }
+
     func installOnQuit() {
-        guard enabled, let (app, next) = pending else { return }
+        timer?.invalidate()
+        task?.cancel()
         defer { discard() }
+        guard enabled, defaults.bool(forKey: "autoUpdate"), let (app, next) = pending else { return }
         do {
             let current = Bundle.main.bundleURL
-            guard Release.canInstall else { throw UpdateProblem.installLocation }
+            guard Release.canInstall, Release.unchanged(current) else { throw UpdateProblem.installLocation }
             try Release.verify(app, version: next, assess: false)
             guard renamex_np(current.path, app.path, UInt32(RENAME_SWAP)) == 0 else { throw UpdateProblem.installLocation }
         } catch {
-            Pref.d.set(true, forKey: "installFailed")
+            defaults.set(true, forKey: "installFailed")
         }
     }
 }

@@ -10,6 +10,8 @@
 
 **1.0 또는 베타에서 전환하기** — 기존 앱을 종료하고 1.1로 교체한 뒤 작업공간을 선택하세요. 1.1은 기존 테마와 표시 설정 키를 그대로 쓰며 기존 `~/.cozy-harness/state.json`은 건드리지 않습니다. 도구별 카드로 이전 기록을 자동 복사하지 않습니다. 도구 선택과 로그인 항목을 확인하고 실제 회의 전에는 각 CLI에 직접 로그인하세요.
 
+메뉴 막대 아이콘을 오른쪽 클릭하고 **업데이트 확인…**을 선택하면 자동 업데이트를 꺼 둔 상태에서도 새 버전과 DMG를 확인할 수 있습니다. 기존 자동 업데이트 설정은 유지합니다.
+
 자동 업데이트에는 쓰기 권한이 있는 응용 프로그램 폴더가 필요합니다. 업데이트가 실패하면 기존 앱을 유지합니다. 디오라마 데이터에 접근하는 토큰은 앱을 열 때마다 새로 만듭니다.
 
 ### 대시보드
@@ -44,6 +46,7 @@ Click the menu bar item for a compact view. Right-click for the main window, set
 - Demo-only startup skips real session monitoring. Connected tools keep separate sets of task cards in `~/.cozy-harness/mac-*.json`. Disconnecting leaves earlier cards on disk. Prompts and paths may be visible while sharing your screen.
 - Check the prompt, attached context, participants and estimated calls before confirming a live Council run. Your CLIs can send data to external providers, including participants’ responses during discussion. Their permissions, quotas and charges apply.
 - A private helper listens on loopback. A per-launch token protects dashboard data. Local hooks check provider selection but do not authenticate the sender. Use a trusted Mac and keep browser launch links private. No hook configuration is installed automatically.
+- Right-click the menu bar item and choose **Check for Updates…** for a manual check or DMG download, even if automatic updates are off.
 - Optional updates check GitHub at launch and daily. A verified update installs on quit. Keep the app in a writable Applications folder. A failed update leaves the original in place.
 
 **Upgrading from 1.0 or the beta** — Quit the previous app, replace it and select a workspace. Version 1.1 uses the same theme and display preference keys. It leaves `~/.cozy-harness/state.json` in place and starts separate card files for each tool selection. Check your connections and login item after replacing the app.

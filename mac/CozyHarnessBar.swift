@@ -50,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
     private var webView: WKWebView!
-    private let updates = Updates()
+    private let updates = Updates.shared
     private var settingsWindow: NSWindow?
     private var mainWindow: NSWindow?
     private var mainPage: WKWebView?
@@ -151,6 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         webView.evaluateJavaScript("window.cozyHarness?.setWorkspace(false)", completionHandler: nil)
     }
 
+    @objc private func openUpdates() { UpdateWindow.shared.open() }
     @objc private func openSettings() {
         if let w = settingsWindow, w.isVisible { w.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
         settingsWindow = cozyPanel(tr("설정", "Settings"), SettingsView(updates: updates) { [weak self] in self?.chooseTools() })
@@ -163,6 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             menu.addItem(withTitle: tr("메인 창 열기","Open Main Window"), action: #selector(openMain), keyEquivalent: "1").target = self
             menu.addItem(withTitle: tr("대시보드","Dashboard"), action: #selector(openBoard), keyEquivalent: "2").target = self
             menu.addItem(.separator())
+            menu.addItem(withTitle: tr("업데이트 확인…","Check for Updates…"), action: #selector(openUpdates), keyEquivalent: "").target = self
             menu.addItem(withTitle: tr("설정…","Settings…"), action: #selector(openSettings), keyEquivalent: ",").target = self
             let themeItem = NSMenuItem(title: tr("테마", "Theme"), action: nil, keyEquivalent: "")
             let sub = NSMenu()
@@ -459,6 +461,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         root.addItem(withTitle: "Cozy Harness", action: nil, keyEquivalent: "").submenu = app
         app.addItem(withTitle: tr("메인 창 열기","Open Main Window"), action: #selector(openMain), keyEquivalent: "1").target = self
         app.addItem(withTitle: tr("대시보드","Dashboard"), action: #selector(openBoard), keyEquivalent: "2").target = self
+        app.addItem(withTitle: tr("업데이트 확인…","Check for Updates…"), action: #selector(openUpdates), keyEquivalent: "").target = self
         app.addItem(withTitle: tr("설정…","Settings…"), action: #selector(openSettings), keyEquivalent: ",").target = self
         app.addItem(withTitle: tr("창 닫기","Close Window"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         app.addItem(withTitle: tr("Cozy Harness 종료","Quit Cozy Harness"), action: #selector(quit), keyEquivalent: "q").target = self
