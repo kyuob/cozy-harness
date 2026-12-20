@@ -36,6 +36,15 @@ let themeMenuOpen = false;
 let helpOpen = false;
 let showLabels = false;
 let prevWaitingCount = 0;
+let lastDesktopState = '';
+// The native tray receives counters and display preferences, never prompts or file paths.
+function syncDesktop(waiting: number) {
+  if (isCompact || urlParams.get('windows') !== '1' || !activeTheme) return;
+  const state = JSON.stringify({ waiting, theme: activeTheme.id, labels: showLabels, banter: showBanter });
+  if (lastDesktopState === state) return;
+  (window as Window & {chrome?: {webview?: {postMessage(s:string):void}}}).chrome?.webview?.postMessage(state);
+  lastDesktopState = state;
+}
 let alertMode: AlertMode = 'sound';
 try { alertMode = parseAlertMode(localStorage.getItem('cozy_harness_alerts')); } catch {}
 const BANTER_KEY = 'cozy_harness_banter';
@@ -307,6 +316,7 @@ function selectTheme(id: string): void {
   const next = themes.find((t) => t.id === id) ?? themes[0];
   if (!next) return;
   activeTheme = next;
+  queueMicrotask(()=>syncDesktop(prevWaitingCount));
   try { localStorage.setItem('cozy_harness_theme', next.id); } catch {}
   scene.loadTheme(next);
   $('brand-icon').textContent = next.icon;
@@ -826,6 +836,7 @@ function applySnapshot(next: KitchenSnapshot): void {
   if (actions.chime) playAlertChime();
   if (actions.notify) showApprovalNotification(liveWaitingCount);
   prevWaitingCount = liveWaitingCount;
+  syncDesktop(liveWaitingCount);
 
   document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.mode === next.mode);
@@ -995,6 +1006,7 @@ document.addEventListener('keydown', (e) => {
 
 function setLabels(on: boolean): void {
   showLabels = on;
+  queueMicrotask(()=>syncDesktop(prevWaitingCount));
   $('btn-toggle-labels').classList.toggle('active', showLabels);
 }
 
@@ -1007,6 +1019,7 @@ function renderBanterButton(): void {
 
 function setBanter(on: boolean): void {
   showBanter = on;
+  queueMicrotask(()=>syncDesktop(prevWaitingCount));
   try { localStorage.setItem(BANTER_KEY, showBanter ? 'on' : 'off'); } catch {}
   if (councilRun) return renderBanterButton();
   if (showBanter && snapshot) {

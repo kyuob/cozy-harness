@@ -1,3 +1,4 @@
+import {findTool,onWindows,workerEnvironment,windowsCommand,runWorker} from './windows.ts';
 import type { PreviewPack } from './consent.ts';
 import { connected } from './connections.ts';
 import { lstatSync, mkdirSync, readdirSync, realpathSync } from 'node:fs';
@@ -14,6 +15,7 @@ const cwd = join(tmpdir(), 'cozy-council-sandbox');
 type Cli = CouncilAgent | 'gemini';
 
 export function councilEnv(source = process.env): Record<string, string> {
+  if(onWindows)return workerEnvironment(source);
   const home = source.HOME || homedir();
   const dirs = [...(source.PATH ?? '').split(':').filter(isAbsolute),
     '/opt/homebrew/bin', '/usr/local/bin', join(home, '.local/bin')];
@@ -31,13 +33,14 @@ export function councilEnv(source = process.env): Record<string, string> {
 function discover(env: Record<string, string>) {
   const find = (cli: Cli) => {
     if (!connected(cli)) return null;
-    const path = Bun.which(cli, { PATH: env.PATH });
+    const path = onWindows ? findTool(cli,env.PATH) : Bun.which(cli, { PATH: env.PATH });
     return path ? { cli, path } : null;
   };
   return { codex: find('codex'), claude: find('claude'), agy: find('agy') ?? find('gemini') };
 }
 
 export function councilCommand(cli: Cli, prompt: string, env = councilEnv(), path: string = cli) {
+  if(onWindows)return windowsCommand(process.env.COZY_GUI??"",cli,path,prompt,env);
   const args = {
     codex: ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '-'],
     claude: ['-p', '--tools', ''],
@@ -49,6 +52,7 @@ export function councilCommand(cli: Cli, prompt: string, env = councilEnv(), pat
 
 export async function runCommand(command: ReturnType<typeof councilCommand>, signal: AbortSignal) {
   signal.throwIfAborted();
+  if(onWindows)return runWorker({...command,stdin:command.stdin??""},signal);
   mkdirSync(cwd, { recursive: true, mode: 0o700 });
   const dir = lstatSync(cwd);
   if (!dir.isDirectory() || dir.uid !== process.getuid?.() || (dir.mode & 0o022) || readdirSync(cwd).length) {

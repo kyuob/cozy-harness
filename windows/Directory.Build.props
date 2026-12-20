@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <Version>1.2.0-preview.1</Version>
+    <Product>Cozy Harness</Product>
+    <Company>kyuob</Company>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+</Project>

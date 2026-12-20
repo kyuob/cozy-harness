@@ -1,0 +1,9 @@
+**/obj/
+**/bin/
+out/
+*.user
+*.pfx
+*.cer
+*.msix
+*.msixbundle
+*.exe

@@ -1,5 +1,5 @@
 import { connected } from './connections.ts';
-import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
+import { closeSync, existsSync, realpathSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -18,7 +18,20 @@ interface WatchedFile {
 
 const RECENCY_WINDOW_MS = 10 * 60 * 1000;
 
+const desktopHome = process.env.COZY_WINDOWS_DESKTOP === '1' && process.env.COZY_WINDOWS_HOME
+  ? realpathSync(process.env.COZY_WINDOWS_HOME) : undefined;
+
+// Selected histories must stay under their expected path even through a junction.
+function historyLocation(path: string) {
+  if (!desktopHome) return true;
+  try {
+    const canonical = realpathSync(path);
+    return canonical === path || (process.platform === 'win32' && canonical.toLowerCase() === path.toLowerCase());
+  } catch { return false; }
+}
+
 function safeReaddir(dir: string): string[] {
+  if (!historyLocation(dir)) return [];
   try {
     return readdirSync(dir);
   } catch {
@@ -28,7 +41,7 @@ function safeReaddir(dir: string): string[] {
 
 function safeStat(filePath: string) {
   try {
-    return statSync(filePath);
+    return historyLocation(filePath) ? statSync(filePath) : null;
   } catch {
     return null;
   }
@@ -39,7 +52,7 @@ function safeStat(filePath: string) {
  * Claude Code, Codex CLI, and Antigravity CLI.
  */
 export function discoverRecentTranscripts(now = Date.now()): Array<{ path: string; provider: AgentProvider; sessionId: string; mtimeMs: number; size: number }> {
-  const home = homedir();
+  const home = desktopHome || homedir();
   const found: Array<{ path: string; provider: AgentProvider; sessionId: string; mtimeMs: number; size: number }> = [];
 
   // 1. Antigravity CLI (~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl)
@@ -47,7 +60,8 @@ export function discoverRecentTranscripts(now = Date.now()): Array<{ path: strin
   if (connected('agy')) {
     const agyBrains: string[] = [join(home, '.gemini', 'antigravity-cli', 'brain')];
     for (const orcaSessions of [
-      join(home, 'Library', 'Application Support', 'orca', 'agy-sessions'),
+      desktopHome ? join(home, 'AppData', 'Roaming', 'orca', 'agy-sessions') :
+        join(home, 'Library', 'Application Support', 'orca', 'agy-sessions'),
       join(home, '.config', 'orca', 'agy-sessions'),
     ]) {
       if (!existsSync(orcaSessions)) continue;

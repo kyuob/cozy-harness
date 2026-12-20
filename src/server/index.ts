@@ -1,3 +1,5 @@
+import {onWindows,localDrive,workerEnvironment} from './windows.ts';
+import {watchWsl} from './wsl.ts';
 import { Consent } from './consent.ts';
 import { connected, demoOnly } from './connections.ts';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -22,7 +24,8 @@ import { dashboardPort } from './port.ts';
 import { ROOT_DIR } from './paths.ts';
 import { workspaceResponse, workspaces } from './workspace.ts';
 
-let PORT = dashboardPort();
+const windowsHost = process.env.COZY_WINDOWS_DESKTOP === '1' && !!process.env.COZY_APP_ACCESS;
+let PORT = windowsHost ? 0 : dashboardPort();
 const HOST = process.env.HOST ?? '127.0.0.1';
 const PUBLIC_DIR = resolve(join(ROOT_DIR, 'public'));
 const THEMES_DIR = resolve(join(ROOT_DIR, 'themes'));
@@ -133,6 +136,7 @@ const watcher = new LocalSessionWatcher(state, persistAndBroadcast);
 const simulator = new DemoKitchenSimulator(state, broadcast);
 
 
+const chosenWindowsFolders = new Set<string>();
 const COUNCIL_WORKSPACES_FILE = join(homedir(), '.cozy-harness', 'council-workspaces.json');
 
 function loadSavedCouncilWorkspaces(): string[] {
@@ -164,6 +168,12 @@ function discoverCouncilWorkspaces() {
       list.push({ id: real, name: basename(real) || real, path: real });
     } catch { /* ignore missing/inaccessible paths */ }
   };
+  if(onWindows){
+    for(const p of chosenWindowsFolders) {
+      try {if(localDrive(p)&&realpathSync(p)===p)add(p);}catch{/* removed */}
+    }
+    return list;
+  }
   for (const w of workspaces(state.snapshot(Date.now(), 'live').chefs)) add(w.path, false);
   for (const p of loadSavedCouncilWorkspaces()) add(p, false);
   add(process.cwd(), true);
@@ -209,7 +219,7 @@ const listen = () => Bun.serve({
     const url = new URL(req.url);
     const hook = url.pathname === '/api/hook';
     const stream = url.pathname === '/ws' || url.pathname === '/api/council/events';
-    if (appAccess && (url.pathname.startsWith('/api/') || stream) && !hook) {
+    if (appAccess && (url.pathname.startsWith('/api/') || stream) && (!hook || windowsHost)) {
       const access = stream ? url.searchParams.get('access') : req.headers.get('x-cozy-session');
       if (access !== appAccess) return new Response(null, { status: 403 });
     }
@@ -229,6 +239,19 @@ const listen = () => Bun.serve({
       }
       if (url.pathname === '/api/council/pick-workspace' && req.method === 'POST') {
         if (demoOnly) return new Response(null, {status: 403});
+        if(onWindows && process.env.COZY_GUI){
+          try {
+            const child=Bun.spawn([process.env.COZY_GUI,'--internal','folder'], {
+              cwd:process.cwd(),env:{...workerEnvironment(process.env),COZY_WORKER:'1'},stdin:'ignore',stdout:'pipe',stderr:'ignore'});
+            const [code,out]=await Promise.all([child.exited,new Response(child.stdout).text()]);
+            if(code || !localDrive(out))return Response.json({ok:false,cancelled:true});
+            const real=realpathSync(out);
+            if(real.toLowerCase()!==out.toLowerCase() || real.length<=3 || real.toLowerCase()===homedir().toLowerCase())return new Response(null,{status:403});
+            chosenWindowsFolders.add(real);
+            broadcastCouncilStatus();
+            return Response.json({ok:true,workspace:{id:real,name:basename(real),path:real}});
+          } catch {return new Response(null,{status:400});}
+        }
         if (process.platform !== 'darwin') {
           return Response.json({ ok: false, error: 'macOS에서만 폴더 선택 창을 지원합니다.' }, { status: 400 });
         }
@@ -518,11 +541,13 @@ function startServer() {
 }
 
 const server = startServer();
+const stopWsl=watchWsl(state,persistAndBroadcast);
 if (!demoOnly) watcher.start();
 simulator.start();
 
 const shutdown = (): void => {
   council.cancel();
+  stopWsl();
   watcher.stop();
   simulator.stop();
   server.stop(true);

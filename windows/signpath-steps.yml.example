@@ -1,0 +1,72 @@
+# Inert proposal. Insert the first group after smoke checks in a separate protected
+# release job. Insert the second group after dotnet publish of Setup. Never run on PRs.
+# Release job permissions must include actions: read and contents: read.
+# Only eligible after acceptance, per-release approval and review of upstream bundling.
+# The job must require a protected release environment, an explicit manual dispatch
+# from the protected release ref and a stable version. Never upload arbitrary paths.
+- name: Stage the two project-owned desktop files
+  id: desktop
+  uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+  with:
+    name: desktop-for-review
+    if-no-files-found: error
+    retention-days: 1
+    path: |
+      windows/out/app/CozyHarness.exe
+      windows/out/app/CozyHarness.dll
+- name: Request desktop signing with manual approval
+  uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+  with:
+    api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+    organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+    project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+    signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+    artifact-configuration-slug: ${{ vars.SIGNPATH_DESKTOP_CONFIG }}
+    github-artifact-id: ${{ steps.desktop.outputs.artifact-id }}
+    wait-for-completion: true
+    output-artifact-directory: windows/out/signed-desktop
+- name: Verify desktop identity before packaging
+  shell: pwsh
+  run: |
+    foreach ($name in 'CozyHarness.exe','CozyHarness.dll') {
+        $file = Join-Path 'windows/out/signed-desktop' $name
+        $sig = Get-AuthenticodeSignature -FilePath $file
+        if ($sig.Status -ne 'Valid' -or !$sig.TimeStamperCertificate -or !$env:APPROVED_CERT_SHA256 -or
+            $sig.SignerCertificate.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256) -ne $env:APPROVED_CERT_SHA256) { throw "Signature rejected for $name" }
+        Copy-Item -LiteralPath $file -Destination "windows/out/app/$name" -Force
+    }
+  env:
+    APPROVED_CERT_SHA256: ${{ vars.APPROVED_CERT_SHA256 }}
+
+# Group two. The normal pack and Setup build must have completed between groups.
+- name: Stage only the outer installer
+  id: setup
+  uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+  with:
+    name: installer-for-review
+    if-no-files-found: error
+    retention-days: 1
+    path: windows/out/installer/CozySetup.exe
+- name: Request installer signing with manual approval
+  uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+  with:
+    api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+    organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+    project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+    signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+    artifact-configuration-slug: ${{ vars.SIGNPATH_SETUP_CONFIG }}
+    github-artifact-id: ${{ steps.setup.outputs.artifact-id }}
+    wait-for-completion: true
+    output-artifact-directory: windows/out/signed-setup
+- name: Verify installer before offline review
+  shell: pwsh
+  run: |
+    $file = 'windows/out/signed-setup/CozySetup.exe'
+    $sig = Get-AuthenticodeSignature -FilePath $file
+    if ($sig.Status -ne 'Valid' -or !$sig.TimeStamperCertificate -or !$env:APPROVED_CERT_SHA256 -or
+        $sig.SignerCertificate.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256) -ne $env:APPROVED_CERT_SHA256) { throw 'Signature rejected' }
+    Copy-Item -LiteralPath $file -Destination 'windows/out/installer/CozySetup.exe' -Force
+    ./windows/verify.ps1
+    Get-FileHash windows/out/CozyHarness.zip, windows/out/installer/CozySetup.exe -Algorithm SHA256 | Format-List
+  env:
+    APPROVED_CERT_SHA256: ${{ vars.APPROVED_CERT_SHA256 }}

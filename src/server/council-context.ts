@@ -1,8 +1,12 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, readSync, realpathSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const blocked = /^(?:\.env(?:\..*)?|.*\.(?:pem|key|p12|pfx|keystore)|id_(?:rsa|ed25519).*|.*(?:secret|credential|\.sqlite).*|\.git|node_modules|dist|public|package-lock\.json|bun\.lockb?)$/i;
 function unsafe(path: string) {
+  if(sep==='\\'){
+    if(path.includes(':'))return true;
+    path=path.replaceAll('\\','/');
+  }
   return /[\x00-\x1f\\]/.test(path) || path.split('/').some(part => part === '..' || blocked.test(part));
 }
 
@@ -24,6 +28,7 @@ export function resolveSafeWorkspaceFile(realRoot: string, relPath: string) {
     const path = realpathSync(candidate);
     const canonical = relative(realRoot, path);
     if (!canonical || isAbsolute(canonical) || unsafe(canonical) || !lstatSync(path).isFile()) return;
+    if(sep==='\\' && path.toLowerCase()!==candidate.toLowerCase())return;
     const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const stat = fstatSync(fd);
@@ -124,6 +129,7 @@ export function loadRequestedFiles(workspaceRoot: string, relPaths: string[], ma
 
 async function git(root: string, args: string[], pack: Pack) {
   try {
+    if(sep==='\\')return ''; // Windows Git summaries belong to the native dashboard.
     // Never discover a parent repository or inherit Git routing from the server.
     if (!lstatSync(join(root, '.git')).isDirectory()) return '';
     const child = Bun.spawn(['git', '--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null',
@@ -164,6 +170,7 @@ function inventory(root: string, pack: Pack) {
   while (queue.length) {
     const dir = queue.shift()!;
     try {
+      if(sep==='\\' && realpathSync(join(root,dir))!==join(root,dir))continue;
       const handle = opendirSync(join(root, dir));
       try {
         for (let entry; (entry = handle.readSync());) {
@@ -171,7 +178,7 @@ function inventory(root: string, pack: Pack) {
             pack.truncated = true;
             return paths.sort();
           }
-          const path = join(dir, entry.name);
+          const path = join(dir,entry.name).split(sep).join('/');
           if (unsafe(path) || entry.name.startsWith('.')) continue;
           if (entry.isDirectory()) {
             if (dir || ['src', 'tests', 'docs', 'scripts'].includes(path)) queue.push(path);
