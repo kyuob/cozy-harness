@@ -38,8 +38,87 @@ import Foundation
         print("PASS update metadata, stable versions, official DMG, ZIP URL and digest")
     }
 
-    static func main() throws {
+
+    @MainActor static func verifyUpdateChoices() async throws {
+        let suite = "local.\(ReleaseStatus.product).tests." + UUID().uuidString
+        guard let prefs = UserDefaults(suiteName: suite) else { throw UpdateProblem.rejected }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            prefs.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+        var prompts = 0, restarts = 0
+        var installed = [Bool]()
+        func launch(_ tag: String = "v2.0.0", background: Bool = true, idle: Bool = true) async throws -> Updates {
+            guard let asset = ReleaseStatus.archive(tag) else { throw UpdateProblem.rejected }
+            let data = try JSONSerialization.data(withJSONObject: [
+                "tag_name": tag, "draft": false, "prerelease": false, "body": "- **Update**",
+                "assets": [["name": asset.lastPathComponent, "size": 42, "state": "uploaded",
+                            "browser_download_url": asset.absoluteString,
+                            "digest": "sha256:" + String(repeating: "a", count: 64)]]
+            ])
+            let updates = Updates(defaults: prefs, installed: "1.0.0", locationOK: { true },
+                                  response: { data }, download: { _ in
+                let folder = root.appendingPathComponent("update/" + ReleaseStatus.product + ".app")
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                return folder
+            }, install: { _, _, restart in installed.append(restart) })
+            updates.mayRestart = { _ in idle }
+            updates.present = { prompts += 1 }
+            updates.terminate = { restarts += 1 }
+            if background { updates.configure() } else { updates.check() }
+            try await waitForUpdate(updates)
+            return updates
+        }
+        let korean = ReleaseNote.parse("**업데이트 확인…**을 선택하세요.", korean: true)
+        try requireUpdate(korean.first?.text == "업데이트 확인…을 선택하세요.")
+        let first = try await launch()
+        try requireUpdate(prompts == 1 && first.notes.first?.text == "Update" && first.canUpdate)
+        first.skip()
+        let skipped = try await launch()
+        try requireUpdate(prompts == 1 && !skipped.canUpdate)
+        let manual = try await launch(background: false)
+        try requireUpdate(manual.canUpdate)
+        let newer = try await launch("v2.1.0")
+        try requireUpdate(prompts == 2)
+        newer.setEnabled(true)
+        newer.remindLater()
+        try requireUpdate(newer.finishQuit() && installed.isEmpty)
+        let reminded = try await launch("v2.1.0")
+        try requireUpdate(prompts == 3 && restarts == 0)
+        reminded.installNow()
+        try await waitForUpdate(reminded)
+        try requireUpdate(restarts == 1 && reminded.finishQuit() && installed == [true])
+        let automatic = try await launch("v2.2.0")
+        try requireUpdate(prompts == 3 && restarts == 2 && automatic.finishQuit() && installed == [true, true])
+        let active = try await launch("v2.3.0", idle: false)
+        try requireUpdate(active.ready && restarts == 2 && installed.count == 2)
+        active.setEnabled(false)
+        try requireUpdate(active.finishQuit() && installed.count == 2)
+        let cancelled = try await launch("v2.3.0")
+        cancelled.installNow()
+        try await waitForUpdate(cancelled)
+        try requireUpdate(restarts == 3 && cancelled.phase == .restarting)
+        cancelled.restartCancelled()
+        try requireUpdate(cancelled.ready && cancelled.canUpdate)
+        cancelled.remindLater()
+        try requireUpdate(cancelled.finishQuit() && installed.count == 2)
+        print("PASS release notes, skip, reminder, manual and automatic update")
+    }
+
+    @MainActor private static func waitForUpdate(_ updates: Updates) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while updates.phase == .checking || updates.phase == .downloading {
+            guard ContinuousClock.now < deadline else { throw UpdateProblem.rejected }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    @MainActor static func main() throws {
         try verifyUpdate()
+        try ensure(AppDelegate.councilIdle(Data(#"{"activeRun":null}"#.utf8)))
+        try ensure(!AppDelegate.councilIdle(Data(#"{"activeRun":{"id":"example"}}"#.utf8)))
+        try ensure(!AppDelegate.councilIdle(Data("{}".utf8)))
         if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "--extract-to" {
             let input = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))
             do {
@@ -78,5 +157,19 @@ import Foundation
         let outside = try? Release.unpack(bad, into: tmp.appendingPathComponent("rejected"))
         try ensure(outside == nil)
         print("Startup framing, versions, ZIP extraction and traversal rejection OK")
+
+        // BoardTests pumps AppKit's main run loop synchronously. Start async tests
+        // separately so the board's main-queue callbacks can still run.
+        var result: Result<Void, Error>?
+        Task {
+            do {
+                try await verifyUpdateChoices()
+                result = .success(())
+            } catch { result = .failure(error) }
+        }
+        let deadline = Date().addingTimeInterval(30)
+        while result == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        guard let result else { throw UpdateProblem.rejected }
+        try result.get()
     }
 }

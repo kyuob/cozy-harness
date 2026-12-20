@@ -78,7 +78,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenus()
-        updates.configure()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.title = "🍳 …"
         statusItem.button?.target = self
@@ -104,6 +103,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         if !Pref.d.bool(forKey: "welcome1") {
             showWelcome()
         } else { begin() }
+        updates.mayRestart = { [weak self] automatic in
+            guard let self, !self.quitting, NSApp.modalWindow == nil,
+                  !NSApp.windows.contains(where: { $0.attachedSheet != nil }) else { return false }
+            return !automatic || (self.welcome?.isVisible != true && self.settingsWindow?.isVisible != true)
+        }
+        if !CommandLine.arguments.contains("--skip-launch-update-check") { updates.configure() }
     }
 
     private func showWelcome() {
@@ -139,12 +144,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         refresh()
     }
 
+    static func councilIdle(_ data: Data) -> Bool {
+        guard let status = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return status["activeRun"] is NSNull
+    }
+
+    // A meeting can also be running in the browser. Ask our own helper before stopping it.
+    private func canStopHelper() async -> Bool {
+        guard let child = server, child.isRunning else { return true }
+        guard ready else { return false }
+        let url = baseURL.appendingPathComponent("api/council/status")
+        var request = URLRequest(url: url, timeoutInterval: 3)
+        request.setValue(access, forHTTPHeaderField: "X-Cozy-Session")
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        guard let (data, response) = try? await session.data(for: request, delegate: ReleaseStatus.NoRedirect()),
+              response.url == url, (response as? HTTPURLResponse)?.statusCode == 200,
+              server === child, child.isRunning else { return false }
+        return Self.councilIdle(data)
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard updates.phase == .restarting else {
+            return updates.finishQuit() ? .terminateNow : .terminateCancel
+        }
+        Task {
+            guard await canStopHelper(), updates.mayRestart(updates.automaticInstall) else {
+                updates.restartCancelled()
+                sender.reply(toApplicationShouldTerminate: false)
+                return
+            }
+            sender.reply(toApplicationShouldTerminate: updates.finishQuit())
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         quitting = true
         board.display(false)
         timer?.invalidate()
-        updates.installOnQuit()
-        if server?.isRunning == true { server?.terminate() }
+        if let child = server, child.isRunning {
+            child.terminate()
+            if updates.phase == .restarting {
+                // Give the owned helper time to release its port and state files before relaunch.
+                for _ in 0..<100 {
+                    if !child.isRunning { break }
+                    usleep(20_000)
+                }
+            }
+        }
     }
 
     func popoverDidClose(_ notification: Notification) {

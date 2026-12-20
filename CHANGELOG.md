@@ -2,6 +2,11 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
+## [1.1.3](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.3) — 2026-12-20
+
+- On Mac, review release notes at launch, skip one version, ask again next launch, or install the update and reopen the app.
+- Automatic updates keep your existing preference and defer restarts while a Council meeting is running.
+
 ## [1.1.2](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.2) — 2026-12-19
 
 - Check for a new release from the menu bar or Settings, even with automatic updates off. Open the verified release link to download a DMG. Previously chosen update preferences are preserved.

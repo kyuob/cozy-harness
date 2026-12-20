@@ -82,17 +82,29 @@ enum Release {
 }
 
 extension Release {
-    static func fetch() async throws -> (URL, String)? {
-        let data = try await ReleaseStatus.response()
-        let state = ReleaseStatus.parse(data, installed: version)
-        if state == .current { return nil }
-        guard case let .newer(tag, _) = state,
-              let feed = try? JSONDecoder().decode(ReleaseStatus.Feed.self, from: data),
-              let zip = ReleaseStatus.archive(tag),
-              let asset = feed.assets?.first(where: { $0.name == zip.lastPathComponent }),
-              asset.state == "uploaded", asset.browser_download_url == zip.absoluteString,
-              (1...160_000_000).contains(asset.size), let digest = asset.digest, digest.hasPrefix("sha256:")
-        else { throw UpdateProblem.rejected }
+    struct Package: Sendable {
+        let url: URL
+        let version: String
+        let size: Int
+        let digest: String
+
+        init?(_ data: Data, tag: String) {
+            guard let feed = try? JSONDecoder().decode(ReleaseStatus.Feed.self, from: data),
+                  feed.tag_name == tag, !feed.draft, !feed.prerelease,
+                  let zip = ReleaseStatus.archive(tag),
+                  let asset = feed.assets?.first(where: { $0.name == zip.lastPathComponent }),
+                  asset.state == "uploaded", asset.browser_download_url == zip.absoluteString,
+                  (1...160_000_000).contains(asset.size), let hash = asset.digest,
+                  hash.hasPrefix("sha256:"), hash.utf8.count == 71,
+                  hash.dropFirst(7).allSatisfy({ $0.isHexDigit }) else { return nil }
+            url = zip
+            version = String(tag.dropFirst())
+            size = asset.size
+            digest = hash
+        }
+    }
+
+    static func download(_ package: Package) async throws -> URL {
         try Task.checkCancellation()
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
@@ -101,22 +113,21 @@ extension Release {
         config.timeoutIntervalForResource = 240
         let session = URLSession(configuration: config)
         defer { session.invalidateAndCancel() }
-        let (file, response) = try await session.download(from: zip)
+        let (file, response) = try await session.download(from: package.url)
         defer { try? FileManager.default.removeItem(at: file) }
         guard (response as? HTTPURLResponse)?.statusCode == 200, response.url?.scheme == "https",
-              try file.resourceValues(forKeys: [.fileSizeKey]).fileSize == asset.size else { throw UpdateProblem.rejected }
+              try file.resourceValues(forKeys: [.fileSizeKey]).fileSize == package.size else { throw UpdateProblem.rejected }
         let archive = try Data(contentsOf: file)
-        try validate(archive, digest: digest)
+        try validate(archive, digest: package.digest)
         try Task.checkCancellation()
         let fm = FileManager.default
         let stage = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask,
                                appropriateFor: Bundle.main.bundleURL, create: true)
         do {
             let app = try unpack(archive, into: stage.appendingPathComponent("update"))
-            let next = String(tag.dropFirst())
-            try verify(app, version: next)
+            try verify(app, version: package.version)
             try Task.checkCancellation()
-            return (app, next)
+            return app
         } catch {
             try? fm.removeItem(at: stage)
             throw error
@@ -138,107 +149,280 @@ extension Release {
     }
 }
 
-@MainActor final class Updates: ObservableObject {
-    static let shared = Updates()
-    @Published private(set) var enabled: Bool
-    @Published private(set) var busy = false
-    @Published private var progress = ""
-    @Published private var previousFailure = false
-    var message: String {
-        let notice = updateText("지난 설치에 실패해 기존 버전을 유지했어요.", "Previous installation failed. Your app was kept.")
-        return previousFailure ? notice + " " + progress : progress
-    }
-    private let defaults: UserDefaults
-    private var timer: Timer?
-    private var task: Task<Void, Never>?
-    private var pending: (URL, String)?
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-        enabled = defaults.bool(forKey: "autoUpdate")
+extension Release {
+    static func install(_ app: URL, version: String, restart: Bool) throws {
+        let current = Bundle.main.bundleURL
+        guard canInstall, unchanged(current) else { throw UpdateProblem.installLocation }
+        try verify(app, version: version, assess: false)
+        try exchange(current, with: app, restart: restart)
     }
 
-    func setEnabled(_ value: Bool) {
-        guard value != enabled else { return }
-        enabled = value
-        defaults.set(value, forKey: "autoUpdate")
-        configure()
-    }
-
-    func configure() {
-        timer?.invalidate()
-        timer = nil
-        guard enabled else {
-            task?.cancel()
-            task = nil
-            busy = false
-            discard()
-            previousFailure = false
-            progress = ""
-            defaults.removeObject(forKey: "installFailed")
-            return
+    // Keep the old bundle in staging until the relaunch process has been started.
+    static func exchange(_ current: URL, with staged: URL, restart: Bool,
+                         relaunch: (URL) throws -> Void = launchAfterExit) throws {
+        func swap() throws {
+            guard renamex_np(current.path, staged.path, UInt32(RENAME_SWAP)) == 0
+            else { throw UpdateProblem.installLocation }
         }
-        check()
-        timer = Timer.scheduledTimer(withTimeInterval: 86400, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.check() }
-        }
-    }
-
-    func check() {
-        guard enabled, !busy, pending == nil else { return }
-        if defaults.bool(forKey: "installFailed") {
-            defaults.removeObject(forKey: "installFailed")
-            previousFailure = true
-        }
-        guard Release.canInstall else {
-            progress = updateText("응용 프로그램 폴더로 옮긴 뒤 다시 실행하세요.", "Move the app to Applications and reopen it.")
-            return
-        }
-        busy = true
-        progress = updateText("새 버전을 확인하는 중…", "Checking for updates…")
-        task = Task {
-            defer { if !Task.isCancelled { busy = false; task = nil } }
-            do {
-                let next = try await Release.fetch()
-                guard !Task.isCancelled && enabled else {
-                    if let next { Self.clean(next.0) }
-                    return
-                }
-                pending = next
-                if let next {
-                    progress = updateText("종료할 때 \(next.1) 버전을 설치해요.", "Version \(next.1) will install when you quit.")
-                } else {
-                    progress = updateText("새 업데이트가 없어요.", "No update available.")
-                }
-            } catch {
-                if !Task.isCancelled {
-                    progress = updateText("업데이트를 확인하거나 준비할 수 없어요.", "Unable to check or prepare the update.")
-                }
+        try swap()
+        if restart {
+            do { try relaunch(current) }
+            catch {
+                try swap()
+                throw error
             }
         }
     }
 
+    // The fixed script receives the PID and local bundle path as separate arguments.
+    // Wait for this process to exit so Launch Services won't activate the old instance.
+    static func launchAfterExit(_ app: URL) throws {
+        let helper = Process()
+        helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+        helper.environment = ["PATH": "/usr/bin:/bin"]
+        helper.arguments = ["-c", """
+            i=0
+            while [ "$i" -lt 300 ]; do
+                i=$((i + 1))
+                if ! kill -0 "$1" 2>/dev/null; then exec /usr/bin/open -n "$2"; fi
+                /bin/sleep 0.1
+            done
+            """, "CozyHarness", String(getpid()), app.path]
+        helper.standardInput = FileHandle.nullDevice
+        helper.standardOutput = FileHandle.nullDevice
+        helper.standardError = FileHandle.nullDevice
+        try helper.run()
+    }
+}
+
+@MainActor final class Updates: ObservableObject {
+    static let shared = Updates()
+    enum Phase { case idle, checking, downloading, ready, restarting }
+    @Published private(set) var enabled: Bool
+    @Published private(set) var result: ReleaseStatus?
+    @Published private(set) var phase = Phase.idle
+    @Published private(set) var notes: [ReleaseNote] = []
+    @Published private(set) var message = ""
+    var busy: Bool { phase == .checking || phase == .downloading || phase == .restarting }
+    var ready: Bool { phase == .ready }
+    var canUpdate: Bool { !busy && package != nil && locationOK() }
+    var mayRestart: (_ automatic: Bool) -> Bool = { _ in false }
+    var present: () -> Void = { UpdateWindow.shared.open(check: false) }
+    var terminate: () -> Void = {
+        // Leave the download task before AppKit enters its synchronous termination event loop.
+        NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
+    }
+
+    let installed: String
+    private let defaults: UserDefaults
+    private let locationOK: () -> Bool
+    private let response: @Sendable () async throws -> Data
+    private let download: @Sendable (Release.Package) async throws -> URL
+    private let install: (URL, String, Bool) throws -> Void
+    private var task: Task<Void, Never>?
+    private var package: Release.Package?
+    private var staged: URL?
+    private(set) var automaticInstall = false
+    private var backgroundCheck = false
+    private var deferredTag: String?
+    var offer: String? {
+        guard case .newer(let tag, _) = result else { return nil }
+        return tag
+    }
+
+    init(defaults: UserDefaults = .standard, installed: String = Release.version,
+         locationOK: @escaping () -> Bool = { Release.canInstall },
+         response: @escaping @Sendable () async throws -> Data = { try await ReleaseStatus.response() },
+         download: @escaping @Sendable (Release.Package) async throws -> URL = { try await Release.download($0) },
+         install: @escaping (URL, String, Bool) throws -> Void = Release.install) {
+        self.defaults = defaults
+        self.installed = installed
+        self.locationOK = locationOK
+        self.response = response
+        self.download = download
+        self.install = install
+        enabled = defaults.bool(forKey: "autoUpdate")
+    }
+
+    func setEnabled(_ value: Bool) {
+        guard value != enabled, phase != .restarting else { return }
+        enabled = value
+        defaults.set(value, forKey: "autoUpdate")
+        // The checkbox applies to future launches. Never act on the open offer until the user chooses.
+        if !value && automaticInstall { cancel() }
+    }
+
+    func configure() { check(background: true) }
+
+    func check(background: Bool = false) {
+        if !background { backgroundCheck = false }
+        guard !busy, !ready else { return }
+        backgroundCheck = background
+        phase = .checking
+        message = ""
+        package = nil
+        result = nil
+        notes = []
+        task = Task {
+            do {
+                let data = try await response()
+                try Task.checkCancellation()
+                let status = ReleaseStatus.parse(data, installed: installed)
+                phase = .idle
+                task = nil
+                guard case .newer(let tag, _) = status else { result = status; return }
+                if backgroundCheck && (tag == defaults.string(forKey: "skippedUpdate") || tag == deferredTag) {
+                    return
+                }
+                let shouldAsk = defaults.string(forKey: "remindUpdate") == tag
+                let failed = defaults.bool(forKey: "installFailed")
+                defaults.removeObject(forKey: "installFailed")
+                let feed = try JSONDecoder().decode(ReleaseStatus.Feed.self, from: data)
+                notes = ReleaseNote.parse(feed.body ?? "", korean: updateText("ko", "en") == "ko")
+                if !locationOK() {
+                    message = updateText("응용 프로그램 폴더로 옮긴 뒤 다시 실행하세요.",
+                                         "Move the app to Applications and reopen it.")
+                } else if let archive = Release.Package(data, tag: tag) {
+                    package = archive
+                    if failed {
+                        message = updateText("이전 설치에 실패했어요. 다시 시도해 주세요.",
+                                             "The previous installation failed. Please try again.")
+                    }
+                } else {
+                    message = updateText("검증할 수 있는 설치 파일이 없어요.", "No verifiable update archive is available.")
+                }
+                result = status
+                guard backgroundCheck else { return }
+                if enabled, !shouldAsk, !failed, let package {
+                    prepare(package, automatic: true)
+                } else {
+                    present()
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                result = .unavailable
+                phase = .idle
+                task = nil
+            }
+        }
+    }
+
+    func skip() {
+        guard let offer, phase != .restarting else { return }
+        defaults.set(offer, forKey: "skippedUpdate")
+        defaults.removeObject(forKey: "remindUpdate")
+        cancel()
+    }
+
+    func remindLater() {
+        guard phase != .restarting else { return }
+        if let offer {
+            deferredTag = offer
+            defaults.set(offer, forKey: "remindUpdate")
+            defaults.removeObject(forKey: "skippedUpdate")
+        }
+        cancel()
+    }
+
+    func installNow() {
+        guard canUpdate, let package else { return }
+        if ready { restart(automatic: false) }
+        else { prepare(package, automatic: false) }
+    }
+
+    private func prepare(_ package: Release.Package, automatic: Bool) {
+        automaticInstall = automatic
+        phase = .downloading
+        message = ""
+        task = Task {
+            do {
+                let app = try await download(package)
+                guard !Task.isCancelled else { Self.clean(app); return }
+                staged = app
+                phase = .ready
+                task = nil
+                restart(automatic: automatic)
+            } catch {
+                guard !Task.isCancelled else { return }
+                task = nil
+                phase = .idle
+                message = updateText("다운로드 또는 검증에 실패했어요. 기존 앱은 그대로입니다.",
+                                     "Download or verification failed. Your app is unchanged.")
+                if automatic { present() }
+            }
+        }
+    }
+
+    private func restart(automatic: Bool) {
+        guard ready, staged != nil, !automatic || enabled else { return }
+        guard mayRestart(automatic) else {
+            message = automatic
+                ? updateText("작업을 마치고 종료하면 설치합니다. 지금 설치하려면 변경 사항을 먼저 저장하세요.",
+                             "The update will install on quit. Save any changes before installing now.")
+                : updateText("열려 있는 대화상자를 닫고 다시 시도하세요.",
+                             "Close open dialogs before retrying.")
+            return
+        }
+        message = ""
+        automaticInstall = automatic
+        phase = .restarting
+        terminate()
+    }
+
+    func restartCancelled() {
+        guard phase == .restarting else { return }
+        phase = .ready
+        message = updateText("재시작을 보류했습니다. 회의와 열린 대화상자를 정리한 뒤 다시 시도하세요.",
+                             "Restart postponed. Finish any Council run and close dialogs before retrying.")
+    }
+
     private static func clean(_ app: URL) {
-        try? FileManager.default.removeItem(at: app.deletingLastPathComponent().deletingLastPathComponent())
+        let directory = app.deletingLastPathComponent()
+        guard app.lastPathComponent == ReleaseStatus.product + ".app", directory.lastPathComponent == "update" else { return }
+        try? FileManager.default.removeItem(at: app)
+        // Remove only empty staging directories, never unrelated sibling files.
+        _ = rmdir(directory.path)
+        _ = rmdir(directory.deletingLastPathComponent().path)
     }
 
-    private func discard() {
-        if let (app, _) = pending { Self.clean(app) }
-        pending = nil
-    }
-
-    func installOnQuit() {
-        timer?.invalidate()
+    func cancel() {
+        guard phase != .restarting else { return }
         task?.cancel()
-        defer { discard() }
-        guard enabled, defaults.bool(forKey: "autoUpdate"), let (app, next) = pending else { return }
+        task = nil
+        if let staged { Self.clean(staged) }
+        staged = nil
+        automaticInstall = false
+        phase = .idle
+        message = ""
+    }
+
+    // Commit a verified update only when the app has accepted the quit request.
+    func finishQuit() -> Bool {
+        let restart = phase == .restarting
+        guard let staged, let package, restart || (automaticInstall && enabled && defaults.bool(forKey: "autoUpdate")) else {
+            cancel()
+            return !restart
+        }
+        defer {
+            Self.clean(staged)
+            self.staged = nil
+        }
         do {
-            let current = Bundle.main.bundleURL
-            guard Release.canInstall, Release.unchanged(current) else { throw UpdateProblem.installLocation }
-            try Release.verify(app, version: next, assess: false)
-            guard renamex_np(current.path, app.path, UInt32(RENAME_SWAP)) == 0 else { throw UpdateProblem.installLocation }
+            try install(staged, package.version, restart)
+            defaults.removeObject(forKey: "installFailed")
+            defaults.removeObject(forKey: "skippedUpdate")
+            defaults.removeObject(forKey: "remindUpdate")
+            return true
         } catch {
+            phase = .idle
+            if restart {
+                message = updateText("업데이트를 설치하지 못했어요. 앱의 위치와 쓰기 권한을 확인하세요.",
+                                     "Couldn’t install the update. Check the app location and write permissions.")
+                if automaticInstall { present() }
+                return false
+            }
             defaults.set(true, forKey: "installFailed")
+            return true
         }
     }
 }

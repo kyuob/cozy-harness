@@ -3,7 +3,7 @@ import CryptoKit
 import Security
 import SwiftUI
 
-// Manual checks send only an anonymous GET to this product's public release endpoint.
+// Startup and manual checks send an anonymous GET to the product's public release endpoint.
 enum ReleaseStatus: Equatable, Sendable {
     case unavailable, current, newer(String, hasDisk: Bool = false)
 
@@ -23,6 +23,7 @@ enum ReleaseStatus: Equatable, Sendable {
             let browser_download_url: String
         }
         let tag_name: String
+        let body: String?
         let draft, prerelease: Bool
         let assets: [Asset]?
     }
@@ -60,16 +61,11 @@ enum ReleaseStatus: Equatable, Sendable {
         return .newer(feed.tag_name, hasDisk: found)
     }
 
-    private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
             completionHandler(nil)
         }
-    }
-
-    static func check(installed: String) async -> Self {
-        do { return parse(try await response(), installed: installed) }
-        catch { return .unavailable }
     }
 
     static func response() async throws -> Data {
@@ -100,13 +96,16 @@ enum ReleaseStatus: Equatable, Sendable {
 @MainActor final class UpdateWindow: NSObject, NSWindowDelegate {
     static let shared = UpdateWindow()
     private var window: NSPanel?
-    func open() {
+    func open(check: Bool = true) {
+        if check { Updates.shared.check() }
         if window == nil {
             let panel = NSPanel(contentViewController: NSHostingController(rootView: UpdatePanel()))
             panel.isReleasedWhenClosed = false
             panel.delegate = self
             panel.hidesOnDeactivate = false
             panel.styleMask = [.titled, .closable]
+            panel.titlebarAppearsTransparent = true
+            panel.titleVisibility = .hidden
             panel.title = updateText("업데이트 확인", "Check for Updates")
             panel.center()
             window = panel
@@ -116,84 +115,169 @@ enum ReleaseStatus: Equatable, Sendable {
     }
 
     func close() { window?.close() }
-    func windowWillClose(_ notification: Notification) { window = nil }
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard Updates.shared.phase != .restarting else { return false }
+        Updates.shared.remindLater()
+        return true
+    }
+    func windowWillClose(_ notification: Notification) {
+        window = nil
+    }
 }
 
 func updateText(_ ko: String, _ en: String) -> String {
     tr(ko, en)
 }
 
+struct ReleaseNote: Equatable {
+    let text: String
+    let heading: Bool
+    let bullet: Bool
+
+    // Display the release body as native text only. Never load remote images or embedded links.
+    static func parse(_ body: String, korean: Bool) -> [Self] {
+        var lines = body.prefix(32_768).split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        // Cozy Harness publishes Korean and English sections under separate headings.
+        if let first = lines.first, first.hasPrefix("## "), first.contains(where: { $0.isHangul }),
+           let split = lines.indices.dropFirst().first(where: {
+               lines[$0].hasPrefix("## ") && !lines[$0].contains(where: { $0.isHangul })
+           }) {
+            lines = korean ? Array(lines[..<split]) : Array(lines[split...])
+        }
+        return lines.compactMap { line in
+            guard !line.isEmpty, line != "---" else { return nil }
+            let heading = line.hasPrefix("#")
+            let item = line.hasPrefix("- ") || line.hasPrefix("* ")
+            let raw = heading ? String(line.drop(while: { $0 == "#" || $0 == " " })) :
+                item ? String(line.dropFirst(2)) : line
+            let plain = (try? AttributedString(markdown: raw, options: .init(interpretedSyntax: .inlineOnly)))
+                .map { String($0.characters) } ?? raw
+            // Markdown may leave paired markers around punctuation followed by a Korean particle.
+            let text = plain.replacingOccurrences(of: #"\*\*([^*]+)\*\*"#, with: "$1", options: .regularExpression)
+            return Self(text: text, heading: heading, bullet: item)
+        }
+    }
+}
+
+private extension Character {
+    var isHangul: Bool { ("가"..."힣").contains(self) }
+}
+
 struct UpdatePanel: View {
-    @ObservedObject private var updater = Updates.shared
-    @State private var checking = false
-    @State var result: ReleaseStatus?
-    private var version: String { ReleaseStatus.installed.isEmpty ? "—" : ReleaseStatus.installed }
+    @ObservedObject var updater: Updates = .shared
+    private var version: String { updater.installed.isEmpty ? "—" : updater.installed }
+    private var offer: String? { updater.offer }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label(updateText("코지 하네스", "Cozy Harness"), systemImage: "arrow.down.circle")
-                .font(.title2.bold())
-            Text(updateText("설치된 버전  \(version)", "Installed version  \(version)")).foregroundStyle(.secondary)
-            Divider()
-            Group {
-                if checking {
-                    HStack {
-                        ProgressView().controlSize(.small)
-                        Text(updateText("GitHub에서 확인하는 중…", "Checking GitHub…"))
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 60, height: 60)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) {
+                    if let tag = offer {
+                        Text(updateText("코지 하네스의 새 버전이 있습니다", "A new version of Cozy Harness is available"))
+                            .font(.headline)
+                        Text(updateText("현재 버전 \(version)  →  새 버전 \(tag.dropFirst())",
+                                        "Installed \(version)  →  Available \(tag.dropFirst())"))
+                    } else {
+                        Text(updateText("코지 하네스 업데이트", "Cozy Harness Update")).font(.headline)
+                        Text(updateText("설치된 버전  \(version)", "Installed version  \(version)"))
                     }
-                } else {
-                    switch result {
-                    case nil:
-                        Text(updateText("GitHub에서 최신 정식 버전을 확인할까요? 작업 폴더나 대화를 보내지 않아요.",
-                                        "Check GitHub for the latest stable release? No workspace data or chats are sent."))
-                    case .current:
-                        Label(updateText("새로 설치할 업데이트가 없어요.", "No update available."), systemImage: "checkmark.circle")
-                    case .unavailable:
-                        Text(updateText("최신 버전을 확인하지 못했어요. 네트워크를 확인하거나 잠시 후 다시 시도하세요.",
-                                        "Couldn’t check for updates. Check your connection or try again later."))
-                    case .newer(let tag, let hasDisk):
-                        Text(updateText("새 버전 \(tag)을 사용할 수 있어요.", "\(tag) is available.")).font(.headline)
-                        if hasDisk, let url = ReleaseStatus.disk(tag) {
-                            Text(updateText("작업을 저장하고 앱을 종료한 뒤, DMG를 열어 응용 프로그램 폴더의 앱을 교체하세요.",
-                                            "Save your work and quit the app. Open the DMG and replace the app in Applications."))
-                            Link(updateText("DMG 다운로드", "Download DMG"), destination: url)
-                        } else {
-                            Text(updateText("DMG를 확인할 수 없어요. 릴리스 페이지에서 파일을 확인하세요.",
-                                            "DMG unavailable. Check the release page for files."))
+                }
+            }
+            if let tag = offer {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 9) {
+                        if updater.notes.isEmpty {
+                            Text(updateText("이 버전의 변경 내역은 릴리스 페이지에서 확인하세요.",
+                                            "See the release page for details."))
                         }
-                        Link(updateText("릴리스 노트 보기", "View release notes"),
+                        ForEach(Array(updater.notes.enumerated()), id: \.offset) { _, line in
+                            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                                if line.bullet { Text("•") }
+                                Text(verbatim: line.text)
+                                    .fontWeight(line.heading ? .semibold : .regular)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        Link(updateText("릴리스 노트 보기 ↗", "View release notes ↗"),
                              destination: ReleaseStatus.releases.appendingPathComponent("tag").appendingPathComponent(tag))
-                    }
+                            .font(.callout)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(16).textSelection(.enabled)
                 }
-            }.fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Divider()
-            Toggle(updateText("자동 업데이트", "Automatic updates"),
+                .frame(height: 212)
+                .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(.separator))
+            }
+            status
+            Toggle(updateText("앱 실행 시 새 버전 자동 다운로드 및 설치", "Automatically download and install updates at launch"),
                    isOn: Binding(get: { updater.enabled }, set: updater.setEnabled))
-            Text(updateText("실행할 때와 이후 매일 GitHub에서 새 버전을 확인해요. 다운로드한 앱의 서명과 공증을 확인하고 앱을 종료할 때 설치해요.",
-                            "Check GitHub at launch and daily. Download and verify the signed, notarized app and install it on quit."))
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if updater.enabled && !updater.message.isEmpty {
-                Text(updater.message).font(.callout).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                if result == .unavailable {
-                    Link(updateText("GitHub 릴리스", "GitHub releases"), destination: ReleaseStatus.releases)
+                .disabled(updater.busy)
+            HStack(spacing: 10) {
+                if offer != nil {
+                    Button(updateText("이 버전 건너뛰기", "Skip This Version")) {
+                        updater.skip()
+                        UpdateWindow.shared.close()
+                    }.help(updateText("이 버전의 알림과 자동 설치를 건너뜁니다.", "Skip reminders and automatic installation for this version."))
+                    Spacer()
+                    Button(updateText("나중에 알리기", "Remind Me Later")) {
+                        updater.remindLater()
+                        UpdateWindow.shared.close()
+                    }.keyboardShortcut(.cancelAction)
+                    Button { updater.installNow() } label: {
+                        Text(updateText("업데이트 설치", "Install Update"))
+                            .fontWeight(.medium).foregroundStyle(.white)
+                            .padding(.horizontal, 14).frame(height: 25)
+                            .background(Color(nsColor: .systemBlue), in: Capsule())
+                    }.buttonStyle(.plain).keyboardShortcut(.defaultAction).disabled(!updater.canUpdate)
+                } else {
+                    Spacer()
+                    Button(updateText("닫기", "Close")) { UpdateWindow.shared.close() }.keyboardShortcut(.cancelAction)
+                    Button(updateText("다시 확인", "Check Again")) { updater.check() }
+                        .keyboardShortcut(.defaultAction).disabled(updater.busy)
                 }
-                Spacer()
-                Button(updateText("닫기", "Close")) { UpdateWindow.shared.close() }.keyboardShortcut(.cancelAction)
-                Button(result == nil ? updateText("확인", "Check") : updateText("다시 확인", "Check again")) {
-                    checking = true
-                }.disabled(checking).keyboardShortcut(.defaultAction)
-            }
+            }.updateButtonShape().disabled(updater.phase == .restarting)
         }
-        .padding(24).frame(width: 456, height: 480)
+        .controlSize(.regular).padding(.horizontal, 22).padding(.bottom, 22).padding(.top, 12)
+        .frame(width: 556)
         .background(Color(nsColor: .windowBackgroundColor))
-        .task(id: checking) {
-            guard checking else { return }
-            let response = await ReleaseStatus.check(installed: ReleaseStatus.installed)
-            guard !Task.isCancelled else { return }
-            result = response
-            checking = false
+    }
+
+    @ViewBuilder private var status: some View {
+        if updater.busy {
+            HStack {
+                ProgressView().controlSize(.small)
+                Text(updater.phase == .checking
+                     ? updateText("새 버전 확인 중…", "Checking for updates…")
+                     : updater.phase == .downloading
+                     ? updateText("업데이트 다운로드 및 검증 중…", "Downloading and verifying the update…")
+                     : updateText("설치 후 다시 여는 중…", "Installing and reopening…"))
+            }
+        } else if !updater.message.isEmpty {
+            HStack {
+                Text(updater.message).fixedSize(horizontal: false, vertical: true)
+                if case .newer(let tag, true) = updater.result, let url = ReleaseStatus.disk(tag) {
+                    Link(updateText("DMG 다운로드", "Download DMG"), destination: url).fixedSize()
+                }
+            }.font(.callout)
+        } else if updater.result == .current {
+            Label(updateText("최신 버전입니다.", "You’re up to date."), systemImage: "checkmark.circle")
+        } else if updater.result == .unavailable {
+            Text(updateText("업데이트를 확인하지 못했어요. 잠시 후 다시 시도하세요.",
+                            "Couldn’t check for updates. Try again later."))
+        } else if offer != nil {
+            Text(updateText("설치가 끝나면 코지 하네스가 다시 열립니다.", "Cozy Harness will reopen after installation."))
+                .font(.callout).foregroundStyle(.secondary)
         }
+    }
+}
+
+
+private extension View {
+    @ViewBuilder func updateButtonShape() -> some View {
+        if #available(macOS 14, *) { buttonBorderShape(.capsule) }
+        else { self }
     }
 }

@@ -6,11 +6,13 @@
 2. DMG를 열거나 ZIP의 압축을 풀고 `CozyHarness.app`을 응용 프로그램 폴더로 옮겨 엽니다. Bun이나 Xcode를 따로 설치할 필요가 없습니다.
 3. **시작하기**를 누르고 **데모만 사용**을 선택해 둘러보세요. 실제 세션을 보려면 Codex, Claude Code, Antigravity / Gemini 중 원하는 항목을 선택합니다. ‘설치 감지’는 실행 파일을 찾았다는 뜻입니다. 로그인이나 잔여 사용량은 확인하지 않습니다.
 4. 메뉴 막대를 누르면 작은 화면이 열립니다. 오른쪽 클릭으로 메인 창, 설정, 도구 연결, 테마, 이름표, 말풍선, 소리와 종료 메뉴를 엽니다. 도구 선택 변경은 앱을 종료하고 다시 열 때 적용됩니다.
-5. **설정**에서 로그인 시 열기, 메뉴 막대로만 시작, 자동 업데이트를 각각 선택합니다. macOS가 승인을 요구하면 시스템 설정에서 허용하세요. 업데이트를 켜면 시작할 때와 이후 하루마다 GitHub에 접속해 새 버전을 확인합니다. 검증한 업데이트는 앱을 종료할 때 설치합니다.
+5. **설정**에서 로그인 시 열기, 메뉴 막대로만 시작, 자동 업데이트를 선택할 수 있습니다. macOS가 승인을 요구하면 시스템 설정에서 허용하세요.
 
 **1.0 또는 베타에서 전환하기** — 기존 앱을 종료하고 1.1로 교체한 뒤 작업공간을 선택하세요. 1.1은 기존 테마와 표시 설정 키를 그대로 쓰며 기존 `~/.cozy-harness/state.json`은 건드리지 않습니다. 도구별 카드로 이전 기록을 자동 복사하지 않습니다. 도구 선택과 로그인 항목을 확인하고 실제 회의 전에는 각 CLI에 직접 로그인하세요.
 
-메뉴 막대 아이콘을 오른쪽 클릭하고 **업데이트 확인…**을 선택하면 자동 업데이트를 꺼 둔 상태에서도 새 버전과 DMG를 확인할 수 있습니다. 기존 자동 업데이트 설정은 유지합니다.
+실행할 때 GitHub에서 새 버전과 변경 내역을 확인합니다. **이 버전 건너뛰기**는 해당 버전만 제외하고 **나중에 알리기**는 다음 실행 때 다시 묻습니다. 메뉴 막대 아이콘을 오른쪽 클릭하고 **업데이트 확인…**을 선택하면 건너뛴 버전도 직접 설치할 수 있습니다.
+
+**업데이트 설치**를 누르면 ZIP과 앱 서명, 공증을 검증하고 앱을 교체한 뒤 다시 엽니다. 자동 업데이트를 켜면 다음 실행부터 자동으로 진행합니다. 회의가 진행 중이면 재시작을 미룹니다.
 
 자동 업데이트에는 쓰기 권한이 있는 응용 프로그램 폴더가 필요합니다. 업데이트가 실패하면 기존 앱을 유지합니다. 디오라마 데이터에 접근하는 토큰은 앱을 열 때마다 새로 만듭니다.
 
@@ -46,8 +48,8 @@ Click the menu bar item for a compact view. Right-click for the main window, set
 - Demo-only startup skips real session monitoring. Connected tools keep separate sets of task cards in `~/.cozy-harness/mac-*.json`. Disconnecting leaves earlier cards on disk. Prompts and paths may be visible while sharing your screen.
 - Check the prompt, attached context, participants and estimated calls before confirming a live Council run. Your CLIs can send data to external providers, including participants’ responses during discussion. Their permissions, quotas and charges apply.
 - A private helper listens on loopback. A per-launch token protects dashboard data. Local hooks check provider selection but do not authenticate the sender. Use a trusted Mac and keep browser launch links private. No hook configuration is installed automatically.
-- Right-click the menu bar item and choose **Check for Updates…** for a manual check or DMG download, even if automatic updates are off.
-- Optional updates check GitHub at launch and daily. A verified update installs on quit. Keep the app in a writable Applications folder. A failed update leaves the original in place.
+- The app checks GitHub at launch. Review the release notes, skip this version, ask again at next launch or install and reopen. Right-click the menu bar item and choose **Check for Updates…** to revisit a skipped version.
+- Enable automatic updates for verified installation and relaunch at startup. A running Council meeting postpones the restart. Keep the app in a writable Applications folder.
 
 **Upgrading from 1.0 or the beta** — Quit the previous app, replace it and select a workspace. Version 1.1 uses the same theme and display preference keys. It leaves `~/.cozy-harness/state.json` in place and starts separate card files for each tool selection. Check your connections and login item after replacing the app.
 

@@ -10,7 +10,8 @@ with tempfile.TemporaryDirectory() as home:
     env = dict(HOME=home, TMPDIR=home, CFFIXED_USER_HOME=home, PATH='/usr/bin:/bin',
                COZY_HARNESS_PORT=str(port), LANG='en_US.UTF-8')
     proc = sp.Popen([app/'Contents/MacOS/CozyHarness', '-welcome1', 'YES', '-barOnly', 'YES',
-                     '-connections', '()', '-autoUpdate', 'NO', '-ApplePersistenceIgnoreState', 'YES'],
+                     '-connections', '()', '-autoUpdate', 'NO', '-ApplePersistenceIgnoreState', 'YES',
+                     '--skip-launch-update-check'],
                     cwd=home, env=env, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
     def children():
         return sp.run(['/usr/bin/pgrep','-P',str(proc.pid),'-x','cozy-harness'],
