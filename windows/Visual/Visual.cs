@@ -43,8 +43,8 @@ static class VisualDriver
         shell.ResizeMode = ResizeMode.NoResize;
         shell.WindowStartupLocation = WindowStartupLocation.Manual;
         shell.Left = shell.Top = 0;
-        shell.Width = 1920;
-        shell.Height = 1080;
+        shell.Width = 980;
+        shell.Height = 720;
         shell.Loaded += async (_, _) => {
             int result = 1;
             try { await Run().WaitAsync(TimeSpan.FromMinutes(3)); result = 0; }
@@ -89,8 +89,13 @@ static class VisualDriver
             if (Find(VisualTreeHelper.GetChild(root,i),caption) is { } button) return button;
         return null;
     }
-    static void Click(string caption) => (Find(shell,caption) ?? throw new Exception("Missing button "+caption))
-        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    static void Click(string caption)
+    {
+        var button = Find(shell,caption) ?? throw new Exception("Missing button "+caption);
+        Require(button.IsEnabled && button.InputHitTest(new Point(button.ActualWidth/2,button.ActualHeight/2))!=null,
+            "Cannot interact with "+caption);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
     static async Task Until(string what, Func<Task<bool>> predicate)
     {
         for (int i=0; i<100; i++) {
@@ -113,16 +118,15 @@ static class VisualDriver
         await Task.Delay(2100);
     }
 
-    // WPF's bitmap renderer omits the WebView2 child HWND. Read its actual
-    // compositor surface and place it at its measured location, without desktop pixels.
-    static async Task Capture(string name, Window window, WebView2? web = null)
+    // Diagnostic fallback only. Keep these previews separate from Store candidates.
+    static async Task<BitmapSource> Surfaces(Window window, WebView2? web)
     {
-        await Task.Delay(400);
         var root = (FrameworkElement)window.Content;
         root.UpdateLayout();
         int w=(int)Math.Round(root.ActualWidth), h=(int)Math.Round(root.ActualHeight);
         var layer = new DrawingVisual();
         using (var dc=layer.RenderOpen()) {
+            dc.DrawRectangle(window.Background,null,new Rect(0,0,w,h));
             var bitmap = new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
             bitmap.Render(root);
             dc.DrawImage(bitmap, new Rect(0,0,w,h));
@@ -139,6 +143,27 @@ static class VisualDriver
         }
         var result = new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
         result.Render(layer);
+        return result;
+    }
+
+    static bool useSurfaces;
+    static async Task Capture(string name, Window window, WebView2? web = null)
+    {
+        await Task.Delay(600);
+        BitmapSource? result=null;
+        if (!useSurfaces) {
+            try { result=await WindowFrame.Read(window); }
+            catch (Exception e) {
+                Console.WriteLine($"WARN window capture {e.GetType().Name} {e.HResult:X8} {e.Message.Split('\n')[0]}");
+                useSurfaces=true;
+            }
+        }
+        if (result==null) {
+            result=await Surfaces(window,web);
+            name="surface-"+name;
+        }
+        int w=result.PixelWidth, h=result.PixelHeight;
+        if (window==shell) Require(w==1920 && h==1080,$"Wrong capture size {w}x{h}");
         var encoder=new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(result));
         using var file=File.Create(Path.Combine(output,name+".png"));
@@ -146,10 +171,23 @@ static class VisualDriver
         Console.WriteLine($"PASS {name} {w}x{h} {file.Length} bytes");
     }
 
+    static async Task Size(int w,int h)
+    {
+        shell.MinWidth=w;
+        shell.MinHeight=h;
+        shell.Width=w;
+        shell.Height=h;
+        await Task.Delay(450);
+        var root=(FrameworkElement)shell.Content;
+        Console.WriteLine($"Display requested {w}x{h}, actual {root.ActualWidth}x{root.ActualHeight}");
+        Require(root.ActualWidth==w && root.ActualHeight==h, "Client area constrained");
+    }
+
     static async Task Run()
     {
         await Task.Delay(500);
         Console.WriteLine($"UI {CultureInfo.CurrentUICulture.Name} DPI {VisualTreeHelper.GetDpi(shell).PixelsPerInchX}");
+        await Size(1920,1080);
         await Capture("welcome",shell);
         Click(Pick("데모로 시작","Start demo"));
         await Until("WebView2 navigation",()=>Task.FromResult(Field<bool>("ready")));
@@ -159,6 +197,13 @@ static class VisualDriver
         await WaitJs("document.documentElement.lang==='"+Pick("ko","en")+"'", "locale");
         await WaitJs("document.getElementById('kitchen-canvas').getContext('webgl2')", "WebGL2");
         Console.WriteLine("PASS WebGL2 and locale");
+        foreach (var width in new[] { 1044, 1280, 1536, 1920 }) {
+            await Size(width, width==1044 ? 788 : width*9/16);
+            await WaitJs("window.innerWidth==="+width, "WebView viewport width");
+            var fit=await Js("(()=>{const el=document.querySelector('.top-controls');return el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().right<=innerWidth})()");
+            Require(fit=="true", $"Toolbar overflow at {width}");
+        }
+        Console.WriteLine("PASS toolbar at 1044, 1280, 1536, 1920 CSS pixels");
         await Task.Delay(2400);
         await Capture("buffet",shell,browser);
         await Theme("coworking");
@@ -178,7 +223,8 @@ static class VisualDriver
         await Press("btn-council");
         await WaitJs("document.getElementById('council-demo').checked && !document.getElementById('council-options').disabled","demo council");
         var question = Pick("새 프로젝트의 첫 화면에는 무엇을 보여 줄까요?", "What should people see when they open a new project?");
-        await Js($"document.getElementById('council-prompt').value={JsonSerializer.Serialize(question)}");
+        await Js($"document.getElementById('council-prompt').value={JsonSerializer.Serialize(question)}; document.getElementById('council-prompt').dispatchEvent(new Event('input'))");
+        await WaitJs("!document.getElementById('council-action').disabled && document.getElementById('council-progress').textContent.includes('Ctrl')", "meeting shortcut");
         await Capture("council",shell,browser);
         await Press("council-close");
         await Capture("studio",shell,browser);
@@ -187,7 +233,6 @@ static class VisualDriver
         await Capture("dashboard",shell);
         Click(Pick("위젯 초기 설정","Widget setup"));
         await Capture("widgets",shell);
-        Click(Pick("디오라마","Diorama"));
         var tray=Field<Forms.NotifyIcon>("tray");
         Require(tray.Visible,"tray icon");
         tray.ContextMenuStrip!.Items.Cast<Forms.ToolStripItem>().Single(x=>x.Text==Pick("미니 디오라마","Mini diorama")).PerformClick();
@@ -195,6 +240,7 @@ static class VisualDriver
             await web.ExecuteScriptAsync("Boolean(window.cozyHarness && document.querySelector('[data-theme].active'))")=="true");
         await Task.Delay(2100);
         await Capture("mini",Field<Window>("small"),Field<WebView2>("compact"));
+        Click(Pick("디오라마","Diorama"));
         Console.WriteLine("PASS synthetic UI only, no live meetings");
     }
 }

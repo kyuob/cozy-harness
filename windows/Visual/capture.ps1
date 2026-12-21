@@ -8,6 +8,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Driver compilation failed' }
 foreach ($suffix in @('exe','dll','runtimeconfig.json','deps.json')) {
     Copy-Item -LiteralPath "$driver/Visual.$suffix" -Destination candidate
 }
+foreach ($dep in @('Microsoft.Windows.SDK.NET.dll','WinRT.Runtime.dll')) {
+    if (Test-Path "candidate/$dep") { throw 'QA dependency collision' }
+    Copy-Item -LiteralPath "$driver/$dep" -Destination candidate
+}
 $profileDir = Join-Path $env:LOCALAPPDATA 'CozyHarness.Store'
 foreach ($lang in @('ko','en')) {
     # The probe refused a pre-existing profile. Never reuse a browser or preferences.
