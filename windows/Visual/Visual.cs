@@ -256,7 +256,8 @@ static class VisualDriver
         await Until("sample widgets",()=>Task.FromResult(HasLabel(shell,Pick("깨진 링크","Broken links"))));
         Console.WriteLine("PASS dashboard widgets");
         await Capture("dashboard",shell);
-        Click(Pick("위젯 초기 설정","Widget setup"));
+        Click(Pick("내 위젯","My widgets"));
+        await Until("custom tab widgets",()=>Task.FromResult(HasLabel(shell,Pick("번역한 문구","Translated strings"))));
         await Capture("widgets",shell);
         var tray=Field<Forms.NotifyIcon>("tray");
         Require(tray.Visible,"tray icon");
