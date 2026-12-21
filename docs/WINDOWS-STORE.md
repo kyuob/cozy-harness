@@ -68,3 +68,12 @@ The workflow has read-only repository permissions. Retaining the unsigned candid
 The manifest uses the numeric Windows version with a final zero. A preview suffix does not increase it. Increment one of the first three components before the next submission. Check all three identity values against [Partner Center](https://learn.microsoft.com/en-us/windows/apps/publish/view-app-identity-details). Forks must replace the publisher, identity, contact details, policy links and matching checks.
 
 Before release, test a registered package on Windows 11 x64 with a standard user. Confirm the demo, WebView2, tray, sign-in preference, provider and WSL selections, separate profiles, updates, reset and removal. Capture real Korean and English screenshots using synthetic data. Check the [submission checklist](https://learn.microsoft.com/en-us/windows/apps/publish/store-readiness-checklist). Obtain separate approval before submitting to Microsoft or publishing.
+
+## Windows 11 visual checks
+
+1. Run Store checks on main with one-day retention. Copy its numeric run ID and the SHA-256 of the MSIX printed by the job.
+2. At the same commit, dispatch [Windows 11 visual checks](../.github/workflows/windows-visual.yml) with those two values. Use only the disposable GitHub-hosted Windows 11 ARM runner. It first launches the unpacked x64 executables. A separate QA host loads the packaged WPF shell for the interactive tests. It uses a synthetic project and never submits the meeting form.
+3. Compare the candidate and driver commits. Check the OS, display, WebView2 and language lines. Select only opaque 1920 × 1080 frames marked `by WGC` for full-window review. A small display may produce individual WPF or WebView2 surfaces instead. Keep those and the mini view for diagnostics.
+4. Download the one-day demo artifact and inspect both languages for clipping, personal data and accurate labels. Follow the [desktop screenshot requirements](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/screenshots-and-images). Keep the images out of Git.
+
+This test covers x64 execution under emulation and sample UI rendering. It does not register the package, exercise real providers or replace the standard-user and display scaling checks on Windows 11 x64.

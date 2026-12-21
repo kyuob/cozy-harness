@@ -701,6 +701,10 @@ body.compact .workspace-panel { inset: 8px auto 8px 8px; width: min(430px, calc(
 @media (min-width: 900px) {
   body.council-open :is(.kitchen-canvas, .chef-labels, .chef-bubbles) { width: calc(100% - 380px); }
 }
+@media (min-width: 1440px) {
+  /* Float the short setup form over the scene. Reserve space once replies arrive. */
+  body.windows-app.council-open:has(#council-results:empty) :is(.kitchen-canvas, .chef-labels, .chef-bubbles) { width: 100%; }
+}
 @media (max-width: 1250px) {
   .top-controls { overflow-x: auto; scrollbar-width: thin; }
 }

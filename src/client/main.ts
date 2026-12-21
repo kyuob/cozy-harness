@@ -620,7 +620,7 @@ function renderBoard(): void {
   $('cooking-list').replaceChildren(...cookingNodes);
 
   const servedNodes: HTMLElement[] = servedDishes.map((dish) => {
-    const timeStr = new Date(dish.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const timeStr = new Date(dish.completedAt).toLocaleTimeString(isWindowsApp ? lang : [], { hour: '2-digit', minute: '2-digit' });
     const row = el('div', `roster-row served-row${selectedDishId === dish.id ? ' active' : ''}`);
     const top = el('div', 'roster-top');
     const ackBtn = el('button', 'mini-ack confirm', lang === 'ko' ? '수락' : 'Accept');
@@ -651,7 +651,7 @@ function renderBoard(): void {
   const ticker = $('event-feed');
   ticker.replaceChildren(...snapshot.events.slice(0, 8).map((ev) => {
     const div = el('div', 'feed-item');
-    const sec = new Date(ev.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const sec = new Date(ev.timestamp).toLocaleTimeString(isWindowsApp ? lang : [], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     div.append(
       el('span', 'feed-time', sec),
       document.createTextNode(' '),
@@ -687,7 +687,7 @@ function renderInspector(): void {
       return;
     }
     const secs = Math.floor(dish.runningMs / 1000);
-    const doneAt = new Date(dish.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const doneAt = new Date(dish.completedAt).toLocaleTimeString(isWindowsApp ? lang : [], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     $('insp-title').textContent = `📦 ${dish.dishTitle}`;
     $('insp-meta').textContent = `${getProviderLabel(dish.provider)} · ${dish.chefName} · ${doneAt}`;
     $('insp-summary').textContent = dish.summary;

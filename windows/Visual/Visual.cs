@@ -77,9 +77,24 @@ static class VisualDriver
             services = new {
                 web = new { name = Pick("미리보기 서버","Preview server"), status = Pick("실행 중","Running") },
                 docs = new { name = Pick("문서 검색","Document search"), status = Pick("준비 완료","Ready") },
-                tests = new { name = Pick("테스트","Tests"), status = Pick("32개 통과","32 passed") }
+                tests = new { name = Pick("테스트","Tests"), status = Pick("32개 통과","32 passed") },
+                build = new { name = Pick("최근 빌드","Latest build"), status = Pick("성공","Passed") },
+                sync = new { name = Pick("에셋 동기화","Asset sync"), status = Pick("완료","Complete") }
             }
         }));
+        object Metric(string kr,string en,string field,int target,string direction="above") =>
+            new { title=Pick(kr,en), type="number", source="data/garden.json", field, target, direction };
+        Put(".cozy/data/garden.json", JsonSerializer.Serialize(new {
+            layouts=12, icons=42, strings=184, guides=8, pages=22, links=0
+        }));
+        Put(".cozy/dashboard.json", JsonSerializer.Serialize(new { version=1, widgets=new[] {
+            Metric("완성한 화면","Finished screens","layouts",14),
+            Metric("검토한 아이콘","Reviewed icons","icons",42),
+            Metric("번역한 문구","Translated strings","strings",200),
+            Metric("작성한 가이드","Published guides","guides",8),
+            Metric("검토한 페이지","Reviewed pages","pages",24),
+            Metric("깨진 링크","Broken links","links",0,"below")
+        }}));
         File.WriteAllText(Path.Combine(profile,"folders.json"), JsonSerializer.Serialize(new[] { new { Root = root } }));
     }
 
@@ -89,6 +104,13 @@ static class VisualDriver
         for (int i=0; i<VisualTreeHelper.GetChildrenCount(root); i++)
             if (Find(VisualTreeHelper.GetChild(root,i),caption) is { } button) return button;
         return null;
+    }
+    static bool HasLabel(DependencyObject root, string text)
+    {
+        if (root is TextBlock t && t.Text==text && t.IsVisible) return true;
+        for (int i=0; i<VisualTreeHelper.GetChildrenCount(root); i++)
+            if (HasLabel(VisualTreeHelper.GetChild(root,i),text)) return true;
+        return false;
     }
     static void Click(string caption)
     {
@@ -212,6 +234,9 @@ static class VisualDriver
         await Press("tab-cooking");
         await Js("document.querySelector('[data-demo=requires_action]').click()");
         await WaitJs("document.getElementById('cooking-list').childElementCount>0", "task cards");
+        await WaitJs(ko ? "/오전|오후/.test(document.querySelector('.feed-time')?.textContent)"
+                        : "/AM|PM/.test(document.querySelector('.feed-time')?.textContent)", "localized clock");
+        Console.WriteLine("PASS localized clock");
         await Capture("tasks",shell,browser);
         await Press("btn-toggle-drawer");
         await Theme("studio");
@@ -220,12 +245,16 @@ static class VisualDriver
         var question = Pick("새 프로젝트의 첫 화면에는 무엇을 보여 줄까요?", "What should people see when they open a new project?");
         await Js($"document.getElementById('council-prompt').value={JsonSerializer.Serialize(question)}; document.getElementById('council-prompt').dispatchEvent(new Event('input'))");
         await WaitJs("!document.getElementById('council-action').disabled && document.getElementById('council-progress').textContent.includes('Ctrl')", "meeting shortcut");
+        await WaitJs("document.getElementById('kitchen-canvas').clientWidth===window.innerWidth", "full-width scene under council form");
+        Console.WriteLine("PASS council setup scene");
         await Capture("council",shell,browser);
         await Press("council-close");
         await Capture("studio",shell,browser);
         if (!fullDisplay) await Size(1920,1080);
         Click(Pick("대시보드","Dashboard"));
         await Until("sample dashboard",()=>Task.FromResult(Field<object?>("snapshot")!=null && !Field<bool>("loading")));
+        await Until("sample widgets",()=>Task.FromResult(HasLabel(shell,Pick("깨진 링크","Broken links"))));
+        Console.WriteLine("PASS dashboard widgets");
         await Capture("dashboard",shell);
         Click(Pick("위젯 초기 설정","Widget setup"));
         await Capture("widgets",shell);
