@@ -10,12 +10,22 @@ if ($env:COZY_RUNNER -ne 'github-hosted' -or $os.ProductType -ne 1 -or
 $profileDir = Join-Path $env:LOCALAPPDATA 'CozyHarness.Store'
 if (Test-Path $profileDir) { throw 'Refusing an existing profile' }
 $app = (Resolve-Path candidate/CozyHarness.exe).Path
+foreach ($name in @('CozyHarness.exe','CozyService.exe')) {
+    $stream = [IO.File]::OpenRead((Join-Path $pwd "candidate/$name"))
+    $reader = [IO.BinaryReader]::new($stream)
+    try {
+        $stream.Position = 60
+        $stream.Position = $reader.ReadInt32()
+        if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) { throw "Expected x64 $name" }
+        Write-Output "PASS AMD64 PE $name"
+    } finally { $reader.Dispose() }
+}
 foreach ($flag in @('--verify-install','--self-test')) {
     $test = Start-Process -FilePath $app -ArgumentList $flag -PassThru
     try {
         if (!$test.WaitForExit(90000)) { $test.Kill($true); throw "Timeout $flag" }
         if ($test.ExitCode -ne 0) { throw "Failed $flag with exit $($test.ExitCode)" }
-        Write-Output "PASS x64 $flag"
+        Write-Output "PASS x64 $flag (unpacked, not installed)"
     } finally { $test.Dispose() }
 }
 if (!$interactive) { throw 'No interactive session' }

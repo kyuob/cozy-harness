@@ -1,0 +1,200 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using Forms = System.Windows.Forms;
+
+// Separate QA executable. No automation switches or capture code in the product.
+static class VisualDriver
+{
+    static Window shell = null!;
+    static WebView2 browser = null!;
+    static string output = "";
+    static bool ko;
+    static string Pick(string a, string b) => ko ? a : b;
+    static T Field<T>(string name) => (T)shell.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(shell)!;
+    static void Require(bool ok, string what) { if (!ok) throw new InvalidOperationException(what); }
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        if (Environment.GetEnvironmentVariable("COZY_RUNNER") != "github-hosted" || args is not ["ko" or "en"]) return 2;
+        ko = args[0] == "ko";
+        CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture = new CultureInfo(Pick("ko-KR", "en-US"));
+        output = Directory.CreateDirectory(Path.Combine("captures", args[0])).FullName;
+        SeedDashboard();
+        var assembly = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "CozyHarness.dll"));
+        Application.ResourceAssembly = assembly;
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary {
+            Source = new Uri("pack://application:,,,/CozyHarness;component/Controls.xaml", UriKind.Absolute)
+        });
+        shell = (Window)Activator.CreateInstance(assembly.GetType("Cozy.Shell", true)!, true)!;
+        browser = Field<WebView2>("browser");
+        shell.WindowStyle = WindowStyle.None;
+        shell.ResizeMode = ResizeMode.NoResize;
+        shell.WindowStartupLocation = WindowStartupLocation.Manual;
+        shell.Left = shell.Top = 0;
+        shell.Width = 1920;
+        shell.Height = 1080;
+        shell.Loaded += async (_, _) => {
+            int result = 1;
+            try { await Run().WaitAsync(TimeSpan.FromMinutes(3)); result = 0; }
+            catch (Exception e) { Console.Error.WriteLine($"Visual check: {e.GetType().Name} {e.Message.Split('\n')[0]}"); }
+            finally { app.Shutdown(result); }
+        };
+        return app.Run(shell);
+    }
+
+    static void SeedDashboard()
+    {
+        var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CozyHarness.Store");
+        var root = Path.Combine(@"C:\", "PaperGarden-" + Pick("KR", "EN"));
+        Require(!Directory.Exists(profile) && !Directory.Exists(root), "Expected disposable profile and project");
+        Directory.CreateDirectory(profile);
+        foreach (var name in new[] { "Studio", "Notes", "Dashboard", "Garden", "Library", "Calendar" })
+            Directory.CreateDirectory(Path.Combine(root, name));
+        void Put(string file, string data) {
+            var path = Path.Combine(root, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, data);
+        }
+        for (int i=0; i<3; i++) Put($".ai-state/active/task{i}.md", "- Status: in_progress");
+        for (int i=0; i<10; i++) Put($".ai-state/goals/goal{i}/goal.json",
+            JsonSerializer.Serialize(new { status = i < 8 ? "complete" : "active" }));
+        Put("TODO.md", "- [ ] Calendar\n- [ ] Design\n- [ ] Search\n- [ ] Sound");
+        Put(".cozy/data/services.json", JsonSerializer.Serialize(new {
+            last_run = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            services = new {
+                web = new { name = Pick("미리보기 서버","Preview server"), status = Pick("실행 중","Running") },
+                docs = new { name = Pick("문서 검색","Document search"), status = Pick("준비 완료","Ready") },
+                tests = new { name = Pick("테스트","Tests"), status = Pick("32개 통과","32 passed") }
+            }
+        }));
+        File.WriteAllText(Path.Combine(profile,"folders.json"), JsonSerializer.Serialize(new[] { new { Root = root } }));
+    }
+
+    static Button? Find(DependencyObject root, string caption)
+    {
+        if (root is Button b && b.IsVisible && b.Content as string == caption) return b;
+        for (int i=0; i<VisualTreeHelper.GetChildrenCount(root); i++)
+            if (Find(VisualTreeHelper.GetChild(root,i),caption) is { } button) return button;
+        return null;
+    }
+    static void Click(string caption) => (Find(shell,caption) ?? throw new Exception("Missing button "+caption))
+        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    static async Task Until(string what, Func<Task<bool>> predicate)
+    {
+        for (int i=0; i<100; i++) {
+            if (await predicate()) return;
+            await Task.Delay(250);
+        }
+        throw new TimeoutException(what);
+    }
+    static Task<string> Js(string script) => browser.CoreWebView2.ExecuteScriptAsync(script);
+    static Task WaitJs(string script, string label) => Until(label, async () => await Js("Boolean("+script+")")=="true");
+    static async Task Press(string id)
+    {
+        var r = await Js($"document.getElementById('{id}').click(); true");
+        Require(r=="true","Cannot click "+id);
+    }
+    static async Task Theme(string id)
+    {
+        await Js($"window.cozyHarness.setTheme('{id}')");
+        await WaitJs($"document.querySelector('[data-theme={id}].active')", id);
+        await Task.Delay(2100);
+    }
+
+    // WPF's bitmap renderer omits the WebView2 child HWND. Read its actual
+    // compositor surface and place it at its measured location, without desktop pixels.
+    static async Task Capture(string name, Window window, WebView2? web = null)
+    {
+        await Task.Delay(400);
+        var root = (FrameworkElement)window.Content;
+        root.UpdateLayout();
+        int w=(int)Math.Round(root.ActualWidth), h=(int)Math.Round(root.ActualHeight);
+        var layer = new DrawingVisual();
+        using (var dc=layer.RenderOpen()) {
+            var bitmap = new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
+            bitmap.Render(root);
+            dc.DrawImage(bitmap, new Rect(0,0,w,h));
+            if (web!=null) {
+                Require(web.IsVisible && web.ActualWidth>0, "WebView hidden");
+                using var stream=new MemoryStream();
+                await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+                stream.Position=0;
+                var frame=BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
+                var origin=web.TranslatePoint(new Point(),root);
+                Require(frame.PixelWidth>=web.ActualWidth-2 && frame.PixelHeight>=web.ActualHeight-2,"WebView too small");
+                dc.DrawImage(frame,new Rect(origin,web.RenderSize));
+            }
+        }
+        var result = new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
+        result.Render(layer);
+        var encoder=new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(result));
+        using var file=File.Create(Path.Combine(output,name+".png"));
+        encoder.Save(file);
+        Console.WriteLine($"PASS {name} {w}x{h} {file.Length} bytes");
+    }
+
+    static async Task Run()
+    {
+        await Task.Delay(500);
+        Console.WriteLine($"UI {CultureInfo.CurrentUICulture.Name} DPI {VisualTreeHelper.GetDpi(shell).PixelsPerInchX}");
+        await Capture("welcome",shell);
+        Click(Pick("데모로 시작","Start demo"));
+        await Until("WebView2 navigation",()=>Task.FromResult(Field<bool>("ready")));
+        Console.WriteLine("PASS navigation, WebView2 "+browser.CoreWebView2.Environment.BrowserVersionString);
+        await WaitJs("window.cozyHarness && document.querySelector('[data-theme].active')", "client startup");
+        await WaitJs("document.documentElement.lang==='"+Pick("ko","en")+"'", "locale");
+        await WaitJs("document.getElementById('kitchen-canvas').getContext('webgl2')", "WebGL2");
+        Console.WriteLine("PASS WebGL2 and locale");
+        await Task.Delay(2400);
+        await Capture("buffet",shell,browser);
+        await Theme("coworking");
+        await Capture("loft",shell,browser);
+        await Theme("airport");
+        await Press("btn-theme-toggle");
+        await Capture("themes",shell,browser);
+        await Press("btn-theme-toggle");
+        await Theme("library");
+        await Press("btn-toggle-drawer");
+        await Press("tab-cooking");
+        await Js("document.querySelector('[data-demo=requires_action]').click()");
+        await WaitJs("document.getElementById('cooking-list').childElementCount>0", "task cards");
+        await Capture("tasks",shell,browser);
+        await Press("btn-toggle-drawer");
+        await Theme("studio");
+        await Press("btn-council");
+        await WaitJs("document.getElementById('council-demo').checked && !document.getElementById('council-options').disabled","demo council");
+        var question = Pick("새 프로젝트의 첫 화면에는 무엇을 보여 줄까요?", "What should people see when they open a new project?");
+        await Js($"document.getElementById('council-prompt').value={JsonSerializer.Serialize(question)}");
+        await Capture("council",shell,browser);
+        await Press("council-close");
+        await Capture("studio",shell,browser);
+        Click(Pick("대시보드","Dashboard"));
+        await Until("sample dashboard",()=>Task.FromResult(Field<object?>("snapshot")!=null && !Field<bool>("loading")));
+        await Capture("dashboard",shell);
+        Click(Pick("위젯 초기 설정","Widget setup"));
+        await Capture("widgets",shell);
+        Click(Pick("디오라마","Diorama"));
+        var tray=Field<Forms.NotifyIcon>("tray");
+        Require(tray.Visible,"tray icon");
+        tray.ContextMenuStrip!.Items.Cast<Forms.ToolStripItem>().Single(x=>x.Text==Pick("미니 디오라마","Mini diorama")).PerformClick();
+        await Until("mini view",async () => Field<WebView2?>("compact")?.CoreWebView2 is {} web &&
+            await web.ExecuteScriptAsync("Boolean(window.cozyHarness && document.querySelector('[data-theme].active'))")=="true");
+        await Task.Delay(2100);
+        await Capture("mini",Field<Window>("small"),Field<WebView2>("compact"));
+        Console.WriteLine("PASS synthetic UI only, no live meetings");
+    }
+}

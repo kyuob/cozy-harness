@@ -40,9 +40,25 @@ jobs:
           $file = Resolve-Path incoming/CozyHarness-x64.msix
           if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $env:SOURCE_HASH) { throw 'MSIX digest mismatch' }
           [IO.Compression.ZipFile]::ExtractToDirectory($file.Path, (Join-Path $pwd 'candidate'))
-          Write-Output "PASS candidate $($run.head_sha) hash $env:SOURCE_HASH"
+          Write-Output "PASS Store run $env:SOURCE_RUN candidate $($run.head_sha) hash $env:SOURCE_HASH driver $env:GITHUB_SHA"
       - name: Exercise the unmodified x64 app on Windows 11 ARM
         shell: pwsh
         env:
           COZY_RUNNER: ${{ runner.environment }}
         run: ./windows/Visual/probe.ps1
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.405'
+      - name: Capture synthetic app surfaces
+        shell: pwsh
+        env:
+          COZY_RUNNER: ${{ runner.environment }}
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+        run: ./windows/Visual/capture.ps1
+      - name: Keep only demo screens for one day
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: demo-ui-${{ github.run_id }}
+          path: captures/*/*.png
+          if-no-files-found: error
+          retention-days: 1
