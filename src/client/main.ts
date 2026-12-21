@@ -464,7 +464,7 @@ function updateBubbles(projections: LabelProjection[]): void {
       bubbleEls.set(bubble.chefId, entry);
     }
     const halfWidth = entry.el.offsetWidth / 2;
-    const x = Math.max(8 + halfWidth, Math.min(p.x, stageWidth - 8 - halfWidth));
+    let x = Math.max(8 + halfWidth, Math.min(p.x, stageWidth - 8 - halfWidth));
     const pillVisible = labelEls.get(p.id)?.el.style.display === 'flex';
     let y = p.y - 8 - (pillVisible ? 32 : 0);
     if (bubble.agent) {
@@ -477,7 +477,16 @@ function updateBubbles(projections: LabelProjection[]): void {
       y = Math.max(height + 6, y);
       placed.push({ x, y, half: halfWidth, top: y - height });
     }
-    if (isWindowsApp) y = Math.max(y, entry.el.offsetHeight + (isCompact ? 42 : 76));
+    if (isWindowsApp && isCompact) {
+      // Use the space next to the board button before moving a bubble over its label.
+      const height = entry.el.offsetHeight;
+      const besideButton = stageWidth >= entry.el.offsetWidth + 66;
+      const floor = height + (besideButton ? 6 : 44);
+      const below = pillVisible && floor > y;
+      y = below ? p.y + 10 + height : Math.max(y, floor);
+      if (besideButton && y - height < 44) x = Math.max(x, 58 + halfWidth);
+      entry.el.classList.toggle('below-label', below);
+    } else if (isWindowsApp) y = Math.max(y, entry.el.offsetHeight + 76);
     entry.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
   }
 }

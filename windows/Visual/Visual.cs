@@ -28,6 +28,7 @@ static class VisualDriver
     static int Main(string[] args)
     {
         if (Environment.GetEnvironmentVariable("COZY_RUNNER") != "github-hosted" || args is not ["ko" or "en"]) return 2;
+        using var display = new DisplayMode();
         ko = args[0] == "ko";
         CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture = new CultureInfo(Pick("ko-KR", "en-US"));
         output = Directory.CreateDirectory(Path.Combine("captures", args[0])).FullName;
@@ -118,52 +119,43 @@ static class VisualDriver
         await Task.Delay(2100);
     }
 
-    // Diagnostic fallback only. Keep these previews separate from Store candidates.
-    static async Task<BitmapSource> Surfaces(Window window, WebView2? web)
+    // Never stitch screen regions. On small displays export a single live UI
+    // surface at its own pixel size and record which API produced each image.
+    static bool fullDisplay;
+    static async Task<BitmapSource> Direct(WebView2? web)
     {
-        var root = (FrameworkElement)window.Content;
-        root.UpdateLayout();
-        int w=(int)Math.Round(root.ActualWidth), h=(int)Math.Round(root.ActualHeight);
-        var layer = new DrawingVisual();
-        using (var dc=layer.RenderOpen()) {
-            dc.DrawRectangle(window.Background,null,new Rect(0,0,w,h));
-            var bitmap = new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
-            bitmap.Render(root);
-            dc.DrawImage(bitmap, new Rect(0,0,w,h));
-            if (web!=null) {
-                Require(web.IsVisible && web.ActualWidth>0, "WebView hidden");
-                using var stream=new MemoryStream();
-                await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
-                stream.Position=0;
-                var frame=BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
-                var origin=web.TranslatePoint(new Point(),root);
-                Require(frame.PixelWidth>=web.ActualWidth-2 && frame.PixelHeight>=web.ActualHeight-2,"WebView too small");
-                dc.DrawImage(frame,new Rect(origin,web.RenderSize));
-            }
+        if (web==null) {
+            shell.UpdateLayout();
+            var frame=new RenderTargetBitmap(1920,1080,96,96,PixelFormats.Pbgra32);
+            frame.Render(shell);
+            return frame;
         }
-        var result = new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
-        result.Render(layer);
-        return result;
+        Require(web.IsVisible && web.ActualWidth==1920 && web.ActualHeight==1080, "Unexpected WebView size");
+        using var stream=new MemoryStream();
+        await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+        stream.Position=0;
+        return BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
     }
 
-    static bool useSurfaces;
+    static void CheckPixels(BitmapSource source)
+    {
+        Require(source.PixelWidth==1920 && source.PixelHeight==1080, "Invalid HD size");
+        var frame=new FormatConvertedBitmap(source,PixelFormats.Bgra32,null,0);
+        var pixels=new byte[1920*1080*4];
+        frame.CopyPixels(pixels,1920*4,0);
+        for (int i=3; i<pixels.Length; i+=4)
+            if (pixels[i]!=255) throw new InvalidOperationException($"Transparent pixel at {i/4%1920},{i/4/1920}");
+    }
+
     static async Task Capture(string name, Window window, WebView2? web = null)
     {
         await Task.Delay(600);
-        BitmapSource? result=null;
-        if (!useSurfaces) {
-            try { result=await WindowFrame.Read(window); }
-            catch (Exception e) {
-                Console.WriteLine($"WARN window capture {e.GetType().Name} {e.HResult:X8} {e.Message.Split('\n')[0]}");
-                useSurfaces=true;
-            }
-        }
-        if (result==null) {
-            result=await Surfaces(window,web);
-            name="surface-"+name;
-        }
+        bool native = window!=shell || fullDisplay;
+        var result=native ? await WindowFrame.Read(window) : await Direct(web);
         int w=result.PixelWidth, h=result.PixelHeight;
-        if (window==shell) Require(w==1920 && h==1080,$"Wrong capture size {w}x{h}");
+        if (window==shell) CheckPixels(result);
+        var method=native?"WGC":web==null?"WPF":"WebView2";
+        Console.WriteLine($"Rendered {name} by {method} {(window==shell?"opaque":"mini QA")}");
         var encoder=new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(result));
         using var file=File.Create(Path.Combine(output,name+".png"));
@@ -187,6 +179,8 @@ static class VisualDriver
     {
         await Task.Delay(500);
         Console.WriteLine($"UI {CultureInfo.CurrentUICulture.Name} DPI {VisualTreeHelper.GetDpi(shell).PixelsPerInchX}");
+        fullDisplay = SystemParameters.PrimaryScreenWidth>=1920 && SystemParameters.PrimaryScreenHeight>=1080;
+        Console.WriteLine($"Display primary {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight} tier {RenderCapability.Tier>>16}, full window {fullDisplay}");
         await Size(1920,1080);
         await Capture("welcome",shell);
         Click(Pick("데모로 시작","Start demo"));
@@ -204,6 +198,7 @@ static class VisualDriver
             Require(fit=="true", $"Toolbar overflow at {width}");
         }
         Console.WriteLine("PASS toolbar at 1044, 1280, 1536, 1920 CSS pixels");
+        if (!fullDisplay) await Size(1920,1080+(int)Math.Round(shell.ActualHeight-browser.ActualHeight));
         await Task.Delay(2400);
         await Capture("buffet",shell,browser);
         await Theme("coworking");
@@ -228,6 +223,7 @@ static class VisualDriver
         await Capture("council",shell,browser);
         await Press("council-close");
         await Capture("studio",shell,browser);
+        if (!fullDisplay) await Size(1920,1080);
         Click(Pick("대시보드","Dashboard"));
         await Until("sample dashboard",()=>Task.FromResult(Field<object?>("snapshot")!=null && !Field<bool>("loading")));
         await Capture("dashboard",shell);
@@ -239,6 +235,16 @@ static class VisualDriver
         await Until("mini view",async () => Field<WebView2?>("compact")?.CoreWebView2 is {} web &&
             await web.ExecuteScriptAsync("Boolean(window.cozyHarness && document.querySelector('[data-theme].active'))")=="true");
         await Task.Delay(2100);
+        var mini=Field<WebView2>("compact");
+        var overlap=await mini.CoreWebView2.ExecuteScriptAsync("""
+            (() => {
+              const rects = selector => Array.from(document.querySelectorAll(selector), el => el.getBoundingClientRect()).filter(r => r.width);
+              const labels=rects('.chef-pill, .board-compact-toggle');
+              return rects('.chef-bubble').some(b=>labels.some(r=>b.left<r.right && b.right>r.left && b.bottom>r.top && b.top<r.bottom));
+            })()
+            """);
+        Require(overlap=="false","Mini bubble overlapping label or control");
+        Console.WriteLine("PASS mini label clearance");
         await Capture("mini",Field<Window>("small"),Field<WebView2>("compact"));
         Click(Pick("디오라마","Diorama"));
         Console.WriteLine("PASS synthetic UI only, no live meetings");

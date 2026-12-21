@@ -707,6 +707,12 @@ body.compact .workspace-panel { inset: 8px auto 8px 8px; width: min(430px, calc(
 .windows-app .chef-pill { max-width: calc(100% - 22px); }
 .windows-app .pill-name { overflow: hidden; text-overflow: ellipsis; }
 .windows-app.compact .chef-pill.st-alert { animation: none; }
+.windows-app.compact .chef-bubble.below-label::after {
+  top: auto;
+  bottom: 100%;
+  border-top-color: transparent;
+  border-bottom-color: #d3af82;
+}
 @media (max-width: 1120px) {
   .windows-app .topbar { padding-inline: 8px; gap: 6px; }
   .windows-app .top-controls { gap: 4px; }
