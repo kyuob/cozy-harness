@@ -1,0 +1,48 @@
+name: Windows 11 visual checks
+on:
+  workflow_dispatch:
+    inputs:
+      store_run:
+        description: Successful Windows Store checks run on main with a retained package
+        type: string
+        required: true
+      msix_sha256:
+        description: MSIX SHA-256 printed by that run
+        type: string
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  visual:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Retrieve the checked Store package
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.store_run }}
+          SOURCE_HASH: ${{ inputs.msix_sha256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:SOURCE_RUN -notmatch '^\d+$' -or $env:SOURCE_HASH -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid inputs' }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:SOURCE_RUN" | ConvertFrom-Json
+          if (!$run -or $run.path -ne '.github/workflows/windows-store.yml' -or
+              $run.head_branch -ne 'main' -or $run.conclusion -ne 'success' -or
+              $run.event -ne 'workflow_dispatch') { throw 'Unexpected Store run' }
+          gh run download $env:SOURCE_RUN -n "store-x64-unsigned-$($run.head_sha)" -D incoming
+          if ($LASTEXITCODE -ne 0) { throw 'Missing Store artifact' }
+          $file = Resolve-Path incoming/CozyHarness-x64.msix
+          if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $env:SOURCE_HASH) { throw 'MSIX digest mismatch' }
+          [IO.Compression.ZipFile]::ExtractToDirectory($file.Path, (Join-Path $pwd 'candidate'))
+          Write-Output "PASS candidate $($run.head_sha) hash $env:SOURCE_HASH"
+      - name: Exercise the unmodified x64 app on Windows 11 ARM
+        shell: pwsh
+        env:
+          COZY_RUNNER: ${{ runner.environment }}
+        run: ./windows/Visual/probe.ps1
