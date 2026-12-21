@@ -33,7 +33,6 @@ static class VisualDriver
         output = Directory.CreateDirectory(Path.Combine("captures", args[0])).FullName;
         SeedDashboard();
         var assembly = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "CozyHarness.dll"));
-        Application.ResourceAssembly = assembly;
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary {
             Source = new Uri("pack://application:,,,/CozyHarness;component/Controls.xaml", UriKind.Absolute)
@@ -155,6 +154,7 @@ static class VisualDriver
         Click(Pick("데모로 시작","Start demo"));
         await Until("WebView2 navigation",()=>Task.FromResult(Field<bool>("ready")));
         Console.WriteLine("PASS navigation, WebView2 "+browser.CoreWebView2.Environment.BrowserVersionString);
+        Console.WriteLine("Client diagnostics "+await Js("JSON.stringify({dom:document.readyState,canvas:!!document.getElementById('kitchen-canvas'),bridge:!!window.cozyHarness,locale:document.documentElement.lang})"));
         await WaitJs("window.cozyHarness && document.querySelector('[data-theme].active')", "client startup");
         await WaitJs("document.documentElement.lang==='"+Pick("ko","en")+"'", "locale");
         await WaitJs("document.getElementById('kitchen-canvas').getContext('webgl2')", "WebGL2");
