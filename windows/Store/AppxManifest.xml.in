@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap desktop rescap">
+  <Identity Name="kyuob.CozyHarness" Publisher="CN=650BE76E-AECB-485B-8D57-08ABA21C3098"
+            ProcessorArchitecture="x64" Version="__VERSION__"/>
+  <Properties>
+    <DisplayName>Cozy Harness</DisplayName>
+    <PublisherDisplayName>kyuob</PublisherDisplayName>
+    <Logo>StoreImages\Logo50.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/>
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-US"/>
+    <Resource Language="ko-KR"/>
+  </Resources>
+  <Applications>
+    <Application Id="CozyHarness" Executable="CozyHarness.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Cozy Harness" Description="Cozy Harness"
+                          Square150x150Logo="StoreImages\Logo150.png" Square44x44Logo="StoreImages\Logo44.png"
+                          BackgroundColor="transparent"/>
+      <Extensions>
+        <desktop:Extension Category="windows.startupTask" Executable="CozyHarness.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="CozyHarnessStartup" Enabled="false" DisplayName="Cozy Harness"/>
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust"/>
+  </Capabilities>
+</Package>

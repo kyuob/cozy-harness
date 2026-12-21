@@ -16,4 +16,11 @@
     <Compile Include="../Core/*.cs"/>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50"/>
   </ItemGroup>
+  <PropertyGroup Condition="'$(CozyStore)' == 'true'">
+    <DefineConstants>$(DefineConstants);COZY_STORE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CozyStore)' == 'true'">
+    <Compile Remove="Updates.cs;Trust.cs;../Core/Release.cs;../Core/Payload.cs"/>
+    <Compile Include="../Store/StoreChannel.cs"/>
+  </ItemGroup>
 </Project>

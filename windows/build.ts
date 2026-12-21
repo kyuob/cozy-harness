@@ -4,8 +4,10 @@ import { mkdirSync, writeFileSync, readFileSync, cpSync, existsSync, copyFileSyn
 const root = resolve(import.meta.dir, '..');
 const version=readFileSync(join(import.meta.dir,'Directory.Build.props'),'utf8').match(/<Version>([\w.-]+)<\/Version>/)?.[1];
 if(!version) throw Error('missing version');
-const folder = join(import.meta.dir, 'out', 'app');
-if(existsSync(folder))throw Error('Use a clean build tree or move windows/out/app aside first');
+const store = process.argv.includes('--store');
+if (process.argv.slice(2).some(flag=>flag!=='--store')) throw Error('Usage: bun windows/build.ts [--store]');
+const folder = join(import.meta.dir, 'out', store ? 'store/app' : 'app');
+if(existsSync(folder))throw Error('Use a clean build tree or move the existing output aside: '+folder);
 const assets = join(folder, 'assets');
 const pub = join(assets, 'public');
 mkdirSync(pub, { recursive: true });
@@ -33,7 +35,8 @@ run(process.execPath, 'build','--compile','--no-compile-autoload-bunfig','--no-c
     ...(process.platform==='win32'?['--windows-title=Cozy Harness','--windows-publisher=kyuob','--windows-icon=windows/Desktop/Cozy.ico',
     '--windows-version='+version.split('-')[0]+'.0']:[]),
     'windows/service.ts','--outfile',join(folder,'CozyService.exe'));
-run('dotnet','publish','windows/Desktop/CozyHarness.csproj','-c','Release','-r','win-x64','--self-contained','-o',folder);
+run('dotnet','publish','windows/Desktop/CozyHarness.csproj','-c','Release','-r','win-x64','--self-contained',
+    ...(store?['-p:CozyStore=true']:[]),'-o',folder);
 for (const file of ['CozyService.exe','CozyHarness.exe','WebView2Loader.dll','assets/public/main.js',...skillFiles.map(f=>join('assets',skill,f))])
   if (!existsSync(join(folder,file))) throw Error('Missing ' + file);
 // Keep the exact license files from the packages that were resolved for this build.
@@ -56,4 +59,18 @@ function notices(id:string,files:string[]) {
 notices('Microsoft.Web.WebView2',['LICENSE.txt','NOTICE.txt']);
 notices('runtimepack.Microsoft.NETCore.App.Runtime.win-x64',['LICENSE.TXT','THIRD-PARTY-NOTICES.TXT']);
 notices('runtimepack.Microsoft.WindowsDesktop.App.Runtime.win-x64',['LICENSE']);
-console.log('Windows desktop staged in windows/out/app');
+if (store) {
+  const source = join(import.meta.dir,'Store');
+  const numeric = version.split('-')[0];
+  const parts = numeric.split('.');
+  if (parts.length!==3 || Number(parts[0])<1 || parts.some(v=>!/^(0|[1-9]\d{0,4})$/.test(v)||Number(v)>65535))
+    throw Error('Invalid Store version');
+  const manifest = readFileSync(join(source,'AppxManifest.xml.in'),'utf8');
+  writeFileSync(join(folder,'AppxManifest.xml'),manifest.replace('__VERSION__',numeric+'.0'));
+  mkdirSync(join(folder,'StoreImages'));
+  for (const size of [44,50,150]) {
+    const file='Logo'+size+'.png';
+    copyFileSync(join(source,file),join(folder,'StoreImages',file));
+  }
+}
+console.log('Windows desktop staged in '+folder);

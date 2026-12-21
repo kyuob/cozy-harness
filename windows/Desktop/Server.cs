@@ -20,7 +20,12 @@ sealed class Server : IDisposable
         if(workerJob.IsInvalid || !SetInformationJobObject(workerJob,9,ref info,144) ||
            !AssignProcessToJobObject(workerJob,current.Handle))throw new IOException();
     }
-    internal static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CozyHarness");
+#if COZY_STORE
+    internal const string Profile = "CozyHarness.Store";
+#else
+    internal const string Profile = "CozyHarness";
+#endif
+    internal static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Profile);
     readonly string access = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     readonly Process process = new();
     readonly SafeFileHandle job = CreateJobObjectW(IntPtr.Zero, null);

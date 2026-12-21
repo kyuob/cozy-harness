@@ -7,7 +7,7 @@ import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { spawn } from 'node:child_process';
 
-const app=join(import.meta.dir,'out','app');
+const app=join(import.meta.dir,'out',process.argv.includes('--store')?'store/app':'app');
 const home=mkdtempSync(join(tmpdir(),'Cozy 검증 '));
 const live=process.argv.includes('--fixtures');
 const history=join(home,'.codex','sessions');

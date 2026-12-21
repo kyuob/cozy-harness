@@ -188,7 +188,6 @@ sealed partial class Shell
             if(!closed)Restore();
         }
     }
-    const string Login=@"Software\Microsoft\Windows\CurrentVersion\Run";
     void Settings()
     {
         Restore();
@@ -208,6 +207,10 @@ sealed partial class Shell
         page.Children.Add(themes);
         page.Children.Add(Label(Pick("시작과 종료","Startup and quit"),19));
         page.Children.Add(Option(Pick("트레이로만 시작","Start in the tray"),prefs.ToTray,v=>{prefs.ToTray=v;prefs.Save();}));
+#if COZY_STORE
+        AddStoreSettings(page);
+#else
+        const string Login=@"Software\Microsoft\Windows\CurrentVersion\Run";
         try {
             using var key=Registry.CurrentUser.OpenSubKey(Login);
             var command="\""+Environment.ProcessPath+"\"";
@@ -220,6 +223,7 @@ sealed partial class Shell
             }));
         }catch{page.Children.Add(Label(Pick("시작 프로그램을 사용할 수 없어요.","Startup settings are unavailable.")));}
         page.Children.Add(ActionButton(Pick("업데이트 확인…","Check for updates…"),()=>{dialog.Close();UpdateDialog();}));
+#endif
         page.Children.Add(ActionButton(Pick("닫기","Close"),dialog.Close,true));
         dialog.ShowDialog();
     }

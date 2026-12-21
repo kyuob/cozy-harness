@@ -2,6 +2,8 @@
 
 [Windows 11 x64 beta downloads](https://github.com/kyuob/cozy-harness/releases/tag/win-v1.2.0-preview.1) include a per-user installer, a portable ZIP and SHA-256 checksums. The beta is unsigned. The Mac release stays on its existing channel. The Windows host uses .NET 10 WPF and WebView2 with the existing Three.js diorama. A private, bundled Bun executable runs the local service. Users should never need to run a server or install a development toolchain.
 
+The [Microsoft Store build and privacy notice](WINDOWS-STORE.md) describe a separate MSIX channel. The installer, update and rollback instructions below apply to the direct download.
+
 ## Implementation and acceptance
 
 | Step | Required result |

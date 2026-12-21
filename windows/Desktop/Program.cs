@@ -55,8 +55,8 @@ static class Program
             return;
         }
         if(args is ["--internal",var role]){ Environment.ExitCode=Meeting.Run(role);return; }
-        using var singleton=new Mutex(true,@"Local\CozyHarness.Desktop",out bool first);
-        using var show=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\CozyHarness.Reopen");
+        using var singleton=new Mutex(true,@"Local\"+Server.Profile+".Desktop",out bool first);
+        using var show=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\"+Server.Profile+".Reopen");
         if (!first) {show.Set();return;}
         var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};
         app.Resources.MergedDictionaries.Add(Controls());
@@ -64,7 +64,9 @@ static class Program
         var request=ThreadPool.RegisterWaitForSingleObject(show,(_,_)=>shell.Dispatcher.BeginInvoke(shell.Restore),null,-1,false);
         app.Run(shell);
         request.Unregister(null);
+#if !COZY_STORE
         shell.InstallOnExit();
+#endif
     }
 }
 
