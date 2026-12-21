@@ -704,6 +704,20 @@ body.compact .workspace-panel { inset: 8px auto 8px 8px; width: min(430px, calc(
 @media (max-width: 1250px) {
   .top-controls { overflow-x: auto; scrollbar-width: thin; }
 }
+.windows-app .chef-pill { max-width: calc(100% - 22px); }
+.windows-app .pill-name { overflow: hidden; text-overflow: ellipsis; }
+.windows-app.compact .chef-pill.st-alert { animation: none; }
+@media (max-width: 1120px) {
+  .windows-app .topbar { padding-inline: 8px; gap: 6px; }
+  .windows-app .top-controls { gap: 4px; }
+  .windows-app .topbar .glass-btn, .windows-app .topbar .seg-group button { padding-inline: 7px; }
+  .windows-app .topbar .brand { padding-inline: 9px; gap: 5px; }
+}
+@media (min-width: 751px) and (max-width: 980px) {
+  .windows-app .topbar { flex-wrap: wrap; }
+  .windows-app .top-controls { width: 100%; justify-content: center; }
+  .windows-app .drawer { top: 110px; max-height: calc(100dvh - 176px); }
+}
 @media (max-width: 750px) {
   .topbar { flex-wrap: wrap; }
   .top-controls { width: 100%; }

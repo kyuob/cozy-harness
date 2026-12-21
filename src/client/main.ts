@@ -30,6 +30,8 @@ let drawerOpen = false;
 const urlParams = new URLSearchParams(location.search);
 // ?compact=1 is the macOS menu bar popover: the native app plays the alert sound, so the page stays quiet.
 const isDesktop = urlParams.get('desktop') === '1';
+const isWindowsApp = isDesktop && urlParams.get('windows') === '1';
+if (isWindowsApp) document.body.classList.add('windows-app');
 if (isDesktop) $('btn-alerts').style.display = 'none';
 const isCompact = urlParams.get('compact') === '1';
 let themeMenuOpen = false;
@@ -363,7 +365,7 @@ function updateFloatingLabels(projections: LabelProjection[], dishProjections: L
     const displayName = chef.name.toLowerCase().includes(prov.toLowerCase()) || chef.name.toLowerCase().includes(chef.provider)
       ? chef.name
       : `${prov} · ${chef.name}`;
-    const shortTask = chef.currentTool ? ` [${chef.currentTool}]` : '';
+    const shortTask = chef.currentTool && !(isWindowsApp && chef.synthetic) ? ` [${chef.currentTool}]` : '';
     const labelText = `${prefix}${displayName}${shortTask}`;
     const key = `${chef.state}|${labelText}|${isSel ? 1 : 0}`;
     if (entry.key !== key) {
@@ -375,7 +377,9 @@ function updateFloatingLabels(projections: LabelProjection[], dishProjections: L
     const shouldShow = p.visible && (showLabels || isSel || chef.state === 'requires_action');
     entry.el.style.display = shouldShow ? 'flex' : 'none';
     if (shouldShow) {
-      entry.el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
+      const inset = isWindowsApp ? entry.el.offsetWidth / 2 + 10 : 0;
+      const x = isWindowsApp ? Math.max(inset, Math.min(p.x, layer.clientWidth - inset)) : p.x;
+      entry.el.style.transform = `translate(${x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
     }
   }
   for (const [id, entry] of labelEls) {
@@ -473,6 +477,7 @@ function updateBubbles(projections: LabelProjection[]): void {
       y = Math.max(height + 6, y);
       placed.push({ x, y, half: halfWidth, top: y - height });
     }
+    if (isWindowsApp) y = Math.max(y, entry.el.offsetHeight + (isCompact ? 42 : 76));
     entry.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
   }
 }
@@ -499,6 +504,25 @@ function renderStationBar(): void {
   highlightStation('overview');
 }
 
+const sampleTools: Record<string, [string, string]> = {
+    edit_file: ['파일 편집 중', 'Editing a file'],
+    write_file: ['파일 작성 중', 'Writing a file'],
+    read_file: ['파일을 읽는 중', 'Reading a file'],
+    run_command: ['명령 실행 중', 'Running a command'],
+    grep_search: ['프로젝트 검색 중', 'Searching the project'],
+    verify_build: ['빌드 확인 중', 'Checking the build'],
+    test_suite: ['테스트 실행 중', 'Running tests'],
+    invoke_subagent: ['작업 위임 중', 'Delegating work'],
+};
+const demoStates: Record<AgentChefSlot['state'], string> = {
+  idle: 'Ready', thinking: 'Planning', working: 'Working', requires_action: 'Waiting for approval',
+  delegating: 'Delegating work', done: 'Completed', error: 'Needs attention',
+};
+function sampleActivity(chef: AgentChefSlot): string {
+  const label = sampleTools[chef.currentTool ?? ''] ?? ['작업 중', demoStates[chef.state]];
+  return label[lang === 'ko' ? 0 : 1];
+}
+
 function buildChefRow(chef: AgentChefSlot): HTMLButtonElement {
   const st = STATE_BADGE[chef.state];
   const btn = el('button', `roster-row ${st.cls}${selectedChefId === chef.id ? ' active' : ''}`);
@@ -509,8 +533,9 @@ function buildChefRow(chef: AgentChefSlot): HTMLButtonElement {
     el('strong', undefined, `${st.icon} ${chef.name}`),
     el('span', 'roster-tag', liveTag),
   );
-  const subParts = [chef.detail?.request || chef.detail?.activity || chef.summary];
-  if (chef.currentTool) subParts.push(`Tool: ${chef.currentTool}`);
+  const sample = isWindowsApp && chef.synthetic;
+  const subParts = [sample ? sampleActivity(chef) : chef.detail?.request || chef.detail?.activity || chef.summary];
+  if (chef.currentTool && !sample) subParts.push(`Tool: ${chef.currentTool}`);
   if (chef.cwd) subParts.push(chef.cwd.split('/').slice(-2).join('/'));
   btn.append(top, el('div', 'roster-sub', subParts.join(' · ')));
   btn.onclick = () => {
@@ -622,7 +647,7 @@ function renderBoard(): void {
       el('span', 'feed-time', sec),
       document.createTextNode(' '),
       el('strong', undefined, ev.chefName),
-      document.createTextNode(` · ${ev.message}`),
+      document.createTextNode(` · ${isWindowsApp && ev.synthetic && lang === 'en' && /[가-힣]/u.test(ev.message) ? demoStates[ev.state] : ev.message}`),
     );
     return div;
   }));
@@ -1082,6 +1107,18 @@ $('btn-lang').onclick = () => {
   $('btn-ack-all').textContent = lang === 'ko' ? '✨ 모두 확인' : '✨ Ack All';
   $('hdr-demo-actions').textContent = lang === 'ko' ? '⚡ 데모 이벤트 테스트' : '⚡ Demo Event Trigger';
   $('hdr-event-feed').textContent = lang === 'ko' ? '🧾 실시간 에이전트 로그' : '🧾 Live Agent Log';
+  if (isWindowsApp) {
+    const captions: Record<string, [string, string]> = {
+      requires_action: ['❓ 승인 요청', '❓ Approval'], delegate: ['🔔 작업 위임', '🔔 Delegate'],
+      done: ['✅ 작업 완료', '✅ Complete'], error: ['⚠️ 오류 발생', '⚠️ Error'],
+    };
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-demo]')) {
+      const pair = captions[button.dataset.demo!];
+      if (pair) button.textContent = pair[lang === 'ko' ? 0 : 1];
+    }
+    $('btn-help').title = lang === 'ko' ? '단축키 (?)' : 'Keyboard shortcuts (?)';
+    $('order-form').querySelector('button')!.textContent = lang === 'ko' ? '추가' : 'Add';
+  }
   $<HTMLInputElement>('order-input').placeholder = lang === 'ko' ? '에이전트에 전달할 작업 입력…' : 'Enter task prompt for agent…';
   if (helpOpen) renderShortcutsModal();
   renderThemeBar();

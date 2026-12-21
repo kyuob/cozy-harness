@@ -10,6 +10,7 @@ const states = () => ( { completed: t('회의 완료', 'Meeting finished'), canc
 const get = <T extends HTMLElement = HTMLElement>(key: string) => document.getElementById('council-' + key) as T;
 
 export function createCouncilPanel(onRun: (run: CouncilRun | null) => void, onOpen: () => void) {
+  const windowsApp = document.body.classList.contains('windows-app');
   const toggle = document.getElementById('btn-council')!;
   const panel = get('panel');
   const form = get<HTMLFormElement>('form');
@@ -49,8 +50,9 @@ export function createCouncilPanel(onRun: (run: CouncilRun | null) => void, onOp
     for (const { id, input, badge } of checks) {
       const tool = agents.find(a => a.id === id);
       input.disabled = !demo.checked && !tool?.available;
-      badge.textContent = tool?.available ? tool.cli === 'gemini' ? 'Gemini' : t('설치됨', 'Available') : t('미설치', 'Missing');
-      badge.classList.toggle('available', !!tool?.available);
+      const simulated = windowsApp && demo.checked;
+      badge.textContent = simulated ? t('예시', 'Demo') : tool?.available ? tool.cli === 'gemini' ? 'Gemini' : t('설치됨', 'Available') : t('미설치', 'Missing');
+      badge.classList.toggle('available', !simulated && !!tool?.available);
     }
     const previous = moderator.value;
     moderator.replaceChildren(...selected().map(id => {
@@ -73,7 +75,7 @@ export function createCouncilPanel(onRun: (run: CouncilRun | null) => void, onOp
     controls();
     results.replaceChildren();
     if (!run) {
-      progress.textContent = t('⌘ + Enter로 시작', '⌘ + Enter to start');
+      progress.textContent = windowsApp ? t('Ctrl + Enter로 시작', 'Ctrl + Enter to start') : t('⌘ + Enter로 시작', '⌘ + Enter to start');
       return;
     }
     const current = run.speeches.at(-1);
