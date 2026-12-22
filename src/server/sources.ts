@@ -516,10 +516,10 @@ export class DemoKitchenSimulator {
     const chef = DEMO_CHEFS[this.tickCount % DEMO_CHEFS.length]!;
     this.tickCount++;
     const summaryMap = {
-      requires_action: `${chef.name}: 명령 실행 승인 대기 중 (?)`,
-      delegate: `${chef.name}: 하위 에이전트에 작업 위임`,
-      done: `${chef.name}: 작업 완료 — 결과물 확인 대기`,
-      error: `${chef.name}: 테스트 오류 발생 — 원인 분석 중`,
+      requires_action: '명령 실행 승인 대기 중 (?)',
+      delegate: '하위 에이전트에 작업 위임',
+      done: '작업 완료 — 결과물 확인 대기',
+      error: '테스트 오류 발생 — 원인 분석 중',
     };
     this.state.applyEvent({
       sessionId: chef.sessionId,

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { KitchenHarnessState, classifyToolToCookingAction } from '../src/server/fsm.ts';
 import { loadPersistedState, savePersistedState } from '../src/server/persistence.ts';
-import { decodeTranscriptLine } from '../src/server/sources.ts';
+import { DemoKitchenSimulator, decodeTranscriptLine } from '../src/server/sources.ts';
 import { STATIONS } from '../src/shared/types.ts';
 import type { AgentProvider, CookingAction, CuisineStationId, HarnessHookEvent } from '../src/shared/types.ts';
 
@@ -353,6 +353,23 @@ describe('KitchenHarnessState', () => {
     expect(restarted.dismissDish(targetId, 3500)).toBe(true);
     expect(restarted.snapshot(3500).events[0]?.message).toContain('Dismissed');
   });
+});
+
+describe('DemoKitchenSimulator', () => {
+  test.each(['requires_action', 'delegate', 'done', 'error'] as const)(
+    'keeps the chef name separate from the %s log message',
+    (kind) => {
+      const kitchen = new KitchenHarnessState();
+      kitchen.setMode('demo');
+      const demo = new DemoKitchenSimulator(kitchen, () => {});
+      demo.triggerScenario(kind);
+
+      const [event] = kitchen.snapshot().events;
+      expect(event.chefName).toBeTruthy();
+      expect(event.message).toMatch(/[가-힣]/u);
+      expect(event.message).not.toContain(event.chefName);
+    },
+  );
 });
 
 describe('classifyToolToCookingAction', () => {
