@@ -1,10 +1,10 @@
 # Cozy Harness for Windows
 
-**[Get Cozy Harness free from the Microsoft Store](https://apps.microsoft.com/detail/9n2mkp98wm2x)** · Windows 11 x64 · Microsoft Edge WebView2
+**[Get Cozy Harness 1.2.1.0 free from the Microsoft Store](https://apps.microsoft.com/detail/9n2mkp98wm2x)** · Windows 11 x64 · Microsoft Edge WebView2
 
 Open Cozy Harness and choose **Start demo** to try it without connecting an AI account. The Store manages updates. The Store app keeps its settings, cards and dashboard history separate from the GitHub beta. See the [Store privacy notice](WINDOWS-STORE.md#privacy).
 
-Windows 11 x64에서 [Microsoft Store](https://apps.microsoft.com/detail/9n2mkp98wm2x)를 열어 Cozy Harness를 무료로 설치하세요. Microsoft Edge WebView2가 필요합니다. **데모로 시작**을 누르면 AI 계정 없이 예시 작업을 볼 수 있습니다. 업데이트는 스토어에서 관리하며, 설정과 카드, 대시보드 기록은 GitHub 베타판과 별도로 저장합니다. [스토어판 개인정보 처리방침](WINDOWS-STORE.md#privacy)
+Windows 11 x64에서 [Microsoft Store](https://apps.microsoft.com/detail/9n2mkp98wm2x)를 열어 Cozy Harness 정식판 **1.2.1.0**을 무료로 설치하세요. Microsoft Edge WebView2가 필요합니다. **데모로 시작**을 누르면 AI 계정 없이 예시 작업을 볼 수 있습니다. 업데이트는 스토어에서 관리하며, 설정과 카드, 대시보드 기록은 GitHub 베타판과 별도로 저장합니다. [스토어판 개인정보 처리방침](WINDOWS-STORE.md#privacy)
 
 ### Direct download for testing
 

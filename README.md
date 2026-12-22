@@ -20,6 +20,8 @@ Switch between Diorama and Dashboard with ⌘1 and ⌘2. Choose a project folder
 
 **[Get Cozy Harness free from the Microsoft Store](https://apps.microsoft.com/detail/9n2mkp98wm2x)** · Windows 11 x64 · Microsoft Edge WebView2 · [Store privacy notice](docs/WINDOWS-STORE.md#privacy)
 
+Cozy Harness **1.2.1.0** for Windows is now available in the Microsoft Store. The dashboard keeps daily records for registered folders while the app runs in the system tray, even with the window closed.
+
 Choose **Start demo** to explore without connecting an AI account. Press **Ctrl+1** for the diorama or **Ctrl+2** for the dashboard. The Microsoft Store handles updates. The Store app and the GitHub beta keep separate settings and activity histories.
 
 For testing, the [unsigned GitHub beta 1.2.0-preview.1](https://github.com/kyuob/cozy-harness/releases/tag/win-v1.2.0-preview.1) is still available as a Setup EXE or ZIP with SHA-256 checksums. See the [Windows guide](docs/WINDOWS.md) and [code signing policy](docs/WINDOWS.md#code-signing-policy).
@@ -147,6 +149,8 @@ Cozy Harness는 Claude Code, Codex CLI, Antigravity CLI 등 AI 코딩 에이전�
 ### Windows 앱
 
 **[Microsoft Store에서 무료로 설치하기](https://apps.microsoft.com/detail/9n2mkp98wm2x)** · Windows 11 x64 · Microsoft Edge WebView2 · [스토어판 개인정보 처리방침](docs/WINDOWS-STORE.md#privacy)
+
+Windows용 Cozy Harness **1.2.1.0**이 Microsoft Store에 정식 출시됐습니다. 창을 닫아도 앱이 시스템 트레이에서 실행 중이면 대시보드에 등록한 폴더의 활동을 매일 기록합니다.
 
 **데모로 시작**을 누르면 AI 계정을 연결하지 않고도 둘러볼 수 있습니다. **Ctrl+1**로 디오라마를, **Ctrl+2**로 대시보드를 엽니다. Microsoft Store에서 업데이트를 관리합니다. 스토어판과 GitHub 베타판은 설정과 작업 기록을 따로 저장합니다.
 

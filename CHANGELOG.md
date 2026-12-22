@@ -2,6 +2,13 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
+## [Windows 1.2.1.0 · Microsoft Store](https://apps.microsoft.com/detail/9n2mkp98wm2x) — 2026-12-23
+
+- The dashboard records daily activity for registered folders while Cozy Harness runs in the system tray, even with the window closed.
+- Larger workspaces can now track more goals. If a scan is incomplete, cards show the counts available so far. Only complete counts enter daily history and comparisons with 7, 14 or 30 days ago.
+- Closed goals no longer appear in the open task list. Disk space shows both GB and percentage, with warnings when space runs low.
+- Korean demo logs show the agent name once per entry.
+
 ## [1.1.4](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.4) — 2026-12-22
 
 - The Mac dashboard counts goals in larger workspaces and keeps daily records for registered folders while the app is running, even with the window closed.
