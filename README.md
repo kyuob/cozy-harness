@@ -2,7 +2,7 @@
 
 ![Cozy Harness — Sunlit Atrium Buffet 2.5D diorama](docs/banner.jpg)
 
-[English](#english) · [한국어](#한국어)
+[English](#english) · [한국어](#한국어) · [Windows & Mac downloads](https://kyuob.com/tools/cozy-harness/)
 
 ## English
 
@@ -16,11 +16,13 @@ Unzip the download and move `CozyHarness.app` to Applications. Open it and choos
 
 Switch between Diorama and Dashboard with ⌘1 and ⌘2. Choose a project folder to review tasks, repositories, services, history and custom widgets. Start with **Widget setup**. After you add widgets and refresh, the menu becomes **My widgets**.
 
-### Windows 11 x64 beta
+### Windows app
 
-**[Windows beta 1.2.0-preview.1 · Setup EXE, ZIP and SHA-256](https://github.com/kyuob/cozy-harness/releases/tag/win-v1.2.0-preview.1)** · [Windows guide](docs/WINDOWS.md) · [Code signing policy](docs/WINDOWS.md#code-signing-policy)
+**[Get Cozy Harness free from the Microsoft Store](https://apps.microsoft.com/detail/9n2mkp98wm2x)** · Windows 11 x64 · Microsoft Edge WebView2 · [Store privacy notice](docs/WINDOWS-STORE.md#privacy)
 
-This beta is **unsigned** and requires the Microsoft Edge WebView2 Runtime. Automated checks run on Windows Server 2025. Interactive Windows 11 testing is pending. Choose **Start demo** to explore the diorama and dashboard before connecting any tools.
+Choose **Start demo** to explore without connecting an AI account. Press **Ctrl+1** for the diorama or **Ctrl+2** for the dashboard. The Microsoft Store handles updates. The Store app and the GitHub beta keep separate settings and activity histories.
+
+For testing, the [unsigned GitHub beta 1.2.0-preview.1](https://github.com/kyuob/cozy-harness/releases/tag/win-v1.2.0-preview.1) is still available as a Setup EXE or ZIP with SHA-256 checksums. See the [Windows guide](docs/WINDOWS.md) and [code signing policy](docs/WINDOWS.md#code-signing-policy).
 
 On other operating systems you can give your own agent the [AI Library prompt](https://kyuob.com/blog/#workspace-dashboards) to create a dashboard.
 
@@ -142,11 +144,13 @@ Cozy Harness는 Claude Code, Codex CLI, Antigravity CLI 등 AI 코딩 에이전�
 
 ⌘1로 디오라마, ⌘2로 대시보드를 엽니다. 프로젝트 폴더를 선택하면 작업, 저장소, 서비스, 기간별 기록을 볼 수 있습니다. **위젯 초기 설정**을 따라 위젯을 추가하고 새로고침하면 메뉴가 **내 위젯**으로 바뀝니다.
 
-### Windows 11 x64 베타
+### Windows 앱
 
-**[Windows 베타 1.2.0-preview.1 · 설치 EXE, ZIP, SHA-256](https://github.com/kyuob/cozy-harness/releases/tag/win-v1.2.0-preview.1)** · [Windows 사용 안내](docs/WINDOWS.md) · [코드 서명 정책](docs/WINDOWS.md#code-signing-policy)
+**[Microsoft Store에서 무료로 설치하기](https://apps.microsoft.com/detail/9n2mkp98wm2x)** · Windows 11 x64 · Microsoft Edge WebView2 · [스토어판 개인정보 처리방침](docs/WINDOWS-STORE.md#privacy)
 
-**코드 서명을 받기 전의 베타 버전입니다.** Microsoft Edge WebView2 런타임이 필요합니다. Windows Server 2025에서 자동 검사를 진행하며 Windows 11에서 직접 화면을 조작하는 시험은 아직 남아 있습니다. **데모로 시작**을 누르면 도구를 연결하기 전에 디오라마와 대시보드를 둘러볼 수 있습니다.
+**데모로 시작**을 누르면 AI 계정을 연결하지 않고도 둘러볼 수 있습니다. **Ctrl+1**로 디오라마를, **Ctrl+2**로 대시보드를 엽니다. Microsoft Store에서 업데이트를 관리합니다. 스토어판과 GitHub 베타판은 설정과 작업 기록을 따로 저장합니다.
+
+테스트용 [GitHub 베타 1.2.0-preview.1](https://github.com/kyuob/cozy-harness/releases/tag/win-v1.2.0-preview.1)에는 **코드 서명이 없습니다.** 설치용 EXE, ZIP과 SHA-256 체크섬을 제공합니다. [Windows 사용 안내](docs/WINDOWS.md)와 [코드 서명 정책](docs/WINDOWS.md#code-signing-policy)을 먼저 확인하세요.
 
 다른 운영체제에서 대시보드가 필요하면 [AI 도서관의 프롬프트](https://kyuob.com/blog/#workspace-dashboards)를 자신의 에이전트에게 전달하세요.
 

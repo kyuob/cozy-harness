@@ -1,8 +1,16 @@
 # Cozy Harness for Windows
 
-[Windows 11 x64 beta downloads](https://github.com/kyuob/cozy-harness/releases/tag/win-v1.2.0-preview.1) include a per-user installer, a portable ZIP and SHA-256 checksums. The beta is unsigned. The Mac release stays on its existing channel. The Windows host uses .NET 10 WPF and WebView2 with the existing Three.js diorama. A private, bundled Bun executable runs the local service. Users should never need to run a server or install a development toolchain.
+**[Get Cozy Harness free from the Microsoft Store](https://apps.microsoft.com/detail/9n2mkp98wm2x)** · Windows 11 x64 · Microsoft Edge WebView2
 
-The [Microsoft Store build and privacy notice](WINDOWS-STORE.md) describe a separate MSIX channel. The installer, update and rollback instructions below apply to the direct download.
+Open Cozy Harness and choose **Start demo** to try it without connecting an AI account. The Store manages updates. The Store app keeps its settings, cards and dashboard history separate from the GitHub beta. See the [Store privacy notice](WINDOWS-STORE.md#privacy).
+
+Windows 11 x64에서 [Microsoft Store](https://apps.microsoft.com/detail/9n2mkp98wm2x)를 열어 Cozy Harness를 무료로 설치하세요. Microsoft Edge WebView2가 필요합니다. **데모로 시작**을 누르면 AI 계정 없이 예시 작업을 볼 수 있습니다. 업데이트는 스토어에서 관리하며, 설정과 카드, 대시보드 기록은 GitHub 베타판과 별도로 저장합니다. [스토어판 개인정보 처리방침](WINDOWS-STORE.md#privacy)
+
+### Direct download for testing
+
+The [unsigned GitHub beta](https://github.com/kyuob/cozy-harness/releases/tag/win-v1.2.0-preview.1) includes a per-user installer, a portable ZIP and SHA-256 checksums. The EXE and ZIP installation, update and rollback instructions below apply only to this channel.
+
+The Windows host uses .NET 10 WPF and WebView2 with the existing Three.js diorama. A bundled Bun executable runs the local service. You do not need to run a server or install a development toolchain.
 
 ## Implementation and acceptance
 
@@ -28,7 +36,7 @@ From the repository root, run `bun build --compile --target=bun-windows-x64 wind
 
 The Mac arm64 baseline used Bun 1.3.13, SDK 10.0.405 (official osx-arm64 tarball SHA-512 `4930fde3d05c805ea811953d18fdad639dc5b06d865a24a5cbfa19552ec136b5cd30795d73c9cac5df4ec7e3f8c9236df154d2edb3ee3adbee0156f674cf4543`) and Microsoft.Web.WebView2 1.0.4402.50. The PE32+ x64 and managed WPF build checks passed. Native validation requires Windows 11 x64, WebView2 Evergreen, a test user, Git for Windows, optional WSL and disposable agent fixtures. Public signing requires a Windows trusted code-signing identity with an exact publisher match, Windows SDK signing tools, timestamping and a clean-device trust check. The [initial Windows Server 2025 run](https://github.com/kyuob/cozy-harness/actions/runs/50569142391) passed the automated checks. Interactive Windows 11 and publisher validation remain open.
 
-## Windows 첫 실행과 제거
+## GitHub 베타판 설치와 제거
 
 1. Windows 11 x64와 [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)이 필요합니다. 현재 공개 베타에는 코드 서명이 없습니다. 출처와 해시를 확인할 수 있는 시험 환경에서만 사용하세요. 보안 정책이 차단하면 실행을 중단하세요.
 2. 설치형은 현재 계정의 시작 메뉴에 바로 가기를 추가합니다. ZIP은 새 폴더에 전부 풀고 CozyHarness.exe를 실행합니다. 보조 실행 파일을 따로 시작할 필요가 없습니다.
@@ -38,6 +46,8 @@ The Mac arm64 baseline used Bun 1.3.13, SDK 10.0.405 (official osx-arm64 tarball
 6. 창을 닫으면 트레이에 남습니다. 제거하려면 설정에서 로그인 시 열기를 끄고 트레이에서 종료하세요. 설치형은 시작 메뉴의 Cozy Harness 바로 가기와 `%LOCALAPPDATA%\Programs\CozyHarness`를 지웁니다. ZIP은 압축을 푼 전용 폴더를 지우세요. 설정과 카드까지 지우려는 경우에만 `%LOCALAPPDATA%\CozyHarness`를 별도로 지우세요. 프로젝트의 위젯 파일과 원래 도구 기록은 유지됩니다.
 
 ## Installation and removal
+
+These steps cover the **GitHub beta** only. For the Store app, use Installed apps in Windows Settings to uninstall Cozy Harness.
 
 Choose **one** package. Check the downloaded file against the release SHA-256 list with `Get-FileHash -Algorithm SHA256 -Path .\filename` in PowerShell. A matching hash checks the download against the published file. It does not authenticate a publisher. If Windows blocks execution, leave the security controls in place.
 
@@ -83,7 +93,7 @@ See [Microsoft](https://privacy.microsoft.com/privacystatement), [GitHub](https:
 
 ## Code signing policy
 
-**The Windows beta is unsigned.** SignPath Foundation has not approved or signed this release. Verify the checksums on the matching [release page](https://github.com/kyuob/cozy-harness/releases/tag/win-v1.2.0-preview.1). See [Privacy](#privacy) for data handling and [Installation and removal](#installation-and-removal) for the system changes.
+**The GitHub beta is unsigned.** SignPath Foundation has not approved or signed this release. Verify the checksums on the matching [release page](https://github.com/kyuob/cozy-harness/releases/tag/win-v1.2.0-preview.1). See [Privacy](#privacy) for data handling and [Installation and removal](#installation-and-removal) for the system changes.
 
 [kyuob](https://github.com/kyuob) is the repository owner, author and reviewer for outside contributions, including build scripts. The owner controls release publication. No signing account or signing automation is active for this preview. The proposed signing approver is [kyuob](https://github.com/kyuob).
 

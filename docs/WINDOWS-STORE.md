@@ -1,5 +1,7 @@
 # Cozy Harness for Microsoft Store
 
+[Microsoft Store에서 무료로 설치하기](https://apps.microsoft.com/detail/9n2mkp98wm2x) · [Get Cozy Harness free from the Microsoft Store](https://apps.microsoft.com/detail/9n2mkp98wm2x)
+
 ## Privacy
 
 ### 개인정보 처리방침
@@ -22,7 +24,7 @@ Approving a live AI meeting may send questions and selected context through inst
 
 See [Microsoft](https://privacy.microsoft.com/privacystatement), [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), [OpenAI](https://openai.com/policies/privacy-policy/), [Anthropic](https://www.anthropic.com/legal/privacy) and [Google](https://policies.google.com/privacy).
 
-## Store listing draft
+## Microsoft Store edition
 
 **Cozy Harness** · Windows 11 x64 · Developer tools · Free
 
