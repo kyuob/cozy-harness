@@ -44,18 +44,26 @@ struct ServiceReport: Decodable {
 }
 
 extension BoardSnapshot {
+    static func diskCard(free: Int, total: Int) -> BoardCard {
+        let ratio = max(0,min(100,Int(100 * Double(free)/Double(total))))
+        let gb = Double(free) / 1_000_000_000
+        let tone: BoardTone = ratio < 5 || gb < 10 ? .bad : ratio < 15 || gb < 20 ? .watch : .normal
+        let size = String(format:"%.1f GB",gb)
+        return BoardCard(id:"disk",area:.services,label:tr("디스크 여유","Free disk"),value:"\(ratio)% · \(size)",
+                         note:tr("사용 중 \(100-ratio)%","\(100-ratio)% used"),tone:tone,count:ratio)
+    }
+
     mutating func services(_ fs: BoardFiles, external: MonitorFile?) {
         if let values = try? URL(fileURLWithPath:root.path).resourceValues(forKeys:[.volumeAvailableCapacityKey,.volumeTotalCapacityKey]),
            let free = values.volumeAvailableCapacity, let total = values.volumeTotalCapacity, total > 0 {
-            let ratio = max(0,min(100,Int(100 * Double(free)/Double(total))))
-            cards.append(BoardCard(id:"disk",area:.services,label:tr("디스크 여유","Free disk"),value:"\(ratio)%",
-                                   note:tr("사용 중 \(100-ratio)%","\(100-ratio)% used"),tone:.normal,count:ratio))
+            cards.append(Self.diskCard(free:free,total:total))
         }
         let file = ".cozy/data/services.json"
         guard external != nil || fs.info(file) != nil else { return }
         let data = external == nil ? fs.data(file,limit:262144) : external?.load()
         guard let data, let report = try? JSONDecoder().decode(ServiceReport.self,from:data),
               report.services.count <= 128 else {
+            fs.markPartial()
             rows.append(BoardRow(area:.services,name:tr("서비스 정보","Service data"),
                                  detail:tr("상태 파일 형식이나 접근 권한을 확인하세요.","Check report format and access."),tone:.watch))
             return

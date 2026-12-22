@@ -82,7 +82,7 @@ struct BoardView: View {
                     ScrollView {
                         LazyVStack(alignment:.leading,spacing:14) {
                             if data.partial {
-                                Label(tr("일부 폴더나 파일이 제외되어 집계가 불완전할 수 있어요.","Some files or folders were skipped. Totals may be incomplete."),
+                                Label(tr("일부 항목을 읽지 못해 확인된 수치만 기록합니다.","Some items were unavailable. Only verified totals are recorded."),
                                       systemImage:"info.circle").foregroundStyle(.secondary).font(.callout)
                             }
                             contents(data)
@@ -224,6 +224,7 @@ struct BoardView: View {
                                 Circle().fill(card.tone == .normal ? accent : card.tone.color).frame(width:8,height:8)
                             }
                             Text(card.value).font(.system(size:27,weight:.semibold,design:.rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+                                .foregroundStyle(card.id == "disk" && card.tone != .normal ? card.tone.color : Color.primary)
                             if let delta = data.change(card,days:days) {
                                 Text((delta > 0 ? "+" : "") + String(delta) + tr(" · \(days)일 전 대비"," · vs \(days)d ago"))
                                     .font(.caption).foregroundStyle(.secondary)

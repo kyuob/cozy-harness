@@ -60,6 +60,7 @@ struct BoardSnapshot: Sendable {
     var hasWidgets: Bool { cards.contains { $0.area == .custom } }
     var rows: [BoardRow] = []
     var partial = false
+    private(set) var incomplete = Set<String>()
     var history: [BoardDay] = []
     var historyError = false
     var serviceTotal: Int?
@@ -68,11 +69,19 @@ struct BoardSnapshot: Sendable {
         cards.append(BoardCard(id:id,area:area,label:label,value:String(n),note:note,tone:tone,count:n))
     }
 
+    // Keep the observed counts and coverage visible. Only complete totals can be sampled or compared.
+    mutating func finishSection(_ files: BoardFiles, _ ids: String...) {
+        guard files.takePartial() else { return }
+        partial = true
+        incomplete.formUnion(ids)
+    }
+
     static func read(_ root: BoardRoot, monitor: MonitorFile? = nil, now: Date = Date()) throws -> Self {
         let files = try BoardFiles(root)
         var result = Self(root:root,when:now)
         let projects = files.children()
         result.add("projects",.projects,tr("프로젝트 폴더","Project folders"),projects.count,root.name)
+        result.finishSection(files,"projects")
         for project in projects {
             let stamp = files.info(project,folder:true).map { Date(timeIntervalSince1970: Double($0.st_mtimespec.tv_sec)) }
             let old = stamp.map { now.timeIntervalSince($0) > 90*86400 } ?? false
@@ -80,14 +89,17 @@ struct BoardSnapshot: Sendable {
                 detail: old ? tr("폴더 변경이 오래됨 · 보관 검토","Old folder timestamp · review for archive") : tr("폴더 수정일","Folder modification date"),
                 tone:old ? .watch : .normal,date:stamp))
         }
-        result.workflow(files,projects:projects)
+        result.workflow(files,projects:projects,goalFiles:try BoardFiles(root,forGoals:true))
         result.harness(files)
+        result.finishSection(files,"skills")
         result.widgets(files)
+        result.finishSection(files)
         result.repositories(files)
+        result.finishSection(files,"changes","ahead","missing")
         result.services(files,external:monitor)
+        result.finishSection(files,"services","serviceTotal")
         result.rows.sort { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
         try Task.checkCancellation()
-        result.partial = files.partial
         return result
     }
 }

@@ -23,7 +23,7 @@
 - **폴더 추가**에서 신뢰하는 작업공간을 선택하세요. 최대 32개까지 등록할 수 있습니다. 폴더를 옮겼으면 다시 선택하세요. 새로고침을 누르거나 대시보드를 열어 두면 5분마다 다시 집계합니다.
 - **저장소**는 설치된 Git으로 작업 트리와 로컬 추적 정보를 읽습니다. 원격에서 가져오지 않으므로 마지막 동기화 이후 원격 변경은 모릅니다. 별도 작업 트리와 일부 사용자 설정이 있는 저장소는 제외됩니다. 폴더 수정일은 마지막 코드 변경일과 다를 수 있습니다.
 - **서비스**에서 감시 도구가 작성한 JSON 보고서를 직접 연결할 수 있습니다. 30분 넘게 새 보고가 없으면 현재 상태를 미확인으로 표시합니다.
-- **활동 기록**에는 최대 31일치 일별 수치가 이 Mac에 저장됩니다. 점은 기록이 없는 날입니다. **목록에서 제거**는 등록 정보, 보고서 연결과 앱의 추세 기록을 지웁니다. 원본 프로젝트에는 영향을 주지 않습니다.
+- **활동 기록**에는 최대 31일치 일별 수치가 이 Mac에 저장됩니다. 앱이 실행 중이면 창을 닫아도 등록한 폴더의 하루 기록을 남깁니다. 일부만 읽은 수치는 카드에 표시하고 기록과 기간 비교에서 제외합니다. 점은 기록이 없는 날입니다. **목록에서 제거**는 등록 정보, 보고서 연결과 앱의 추세 기록을 지웁니다. 원본 프로젝트에는 영향을 주지 않습니다.
 - **위젯 초기 설정**은 원하는 정보를 더 보고 싶을 때만 사용하세요. 기본 대시보드는 폴더를 고르면 바로 쓸 수 있습니다.
   1. **스킬 저장**을 눌러 위젯 설정 안내가 담긴 폴더를 저장하세요. Finder에서 저장한 폴더가 선택됩니다.
   2. Codex나 Claude Code에서 같은 프로젝트를 열고 저장한 폴더를 첨부하거나 경로를 알려 주세요. **요청문 복사**를 눌러 대화에 붙여 넣고, 원하는 정보와 자료 위치를 덧붙여 보내세요.
@@ -55,7 +55,7 @@ Click the menu bar item for a compact view. Right-click for the main window, set
 
 ### Dashboard
 
-Choose **Dashboard** in the main window or right-click the menu bar item. Use ⌘1 for Diorama and ⌘2 for Dashboard. Add up to 32 trusted project folders. Even in demo mode a selected folder shows real local data. Re-select moved folders. Refresh manually or leave Dashboard open for five-minute refreshes.
+Choose **Dashboard** in the main window or right-click the menu bar item. Use ⌘1 for Diorama and ⌘2 for Dashboard. Add up to 32 trusted project folders. Even in demo mode a selected folder shows real local data. Re-select moved folders. Refresh manually or leave Dashboard open for five-minute refreshes. While the app is running, it saves a daily sample for registered folders even with the window closed. Partial counts remain visible on cards and are excluded from new samples and comparisons.
 
 Git uses local tracking information. Linked worktrees and some custom configurations are excluded. Folder modification times can differ from the most recent code change. Connect a monitor report under **Services**. Reports older than 30 minutes are marked stale. The app keeps up to 31 days of numerical history on your Mac. Dots mark missing samples. Forgetting a folder removes the registration, report link and local trends while preserving the project.
 

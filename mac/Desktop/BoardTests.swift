@@ -78,7 +78,8 @@ enum BoardTests {
         let sampleValues = try JSONSerialization.jsonObject(with:Data(contentsOf:examples.appendingPathComponent("metrics.json")))
         try Checks.ensure(sampleCards.map { $0.card(sampleValues,index:0).tone } == [.good,.watch,.unknown])
         print("Builder skill examples match the native widget reader")
-        let now = Date()
+        // Keep the stale-report case 30 minutes later on the same local day.
+        let now = Calendar.current.startOfDay(for:Date()).addingTimeInterval(12*3600)
         try write(".cozy/data/services.json","""
         {"last_run":\(now.timeIntervalSince1970),"services":{"build":{"status":"ok"},"render":{"status":"fail"},"disk":{"status":"fail"}}}
         """)
@@ -104,6 +105,10 @@ enum BoardTests {
         try Data("broken".utf8).write(to:history.url(root))
         let repaired = try history.merge(today)
         try Checks.ensure(repaired.count == 1 && repaired.first?.values["serviceTotal"] == 2)
+        stale.serviceTotal = 3
+        let preserved = try history.merge(stale)
+        try Checks.ensure(preserved.last?.values["services"] == 1 && preserved.last?.values["serviceTotal"] == 2)
+        try sameDayRemovals(root:root,now:now,history:history)
         print("Daily retention, trends, monitor selection and stale data OK")
         let counts = Dictionary(uniqueKeysWithValues: state.cards.map { ($0.id, $0.count ?? -1) })
         for key in ["skills","stale","todo","changes","goals","projects"] {
@@ -156,6 +161,19 @@ enum BoardTests {
         try Checks.ensure(fs.data("../Local work/Example/README.md") == nil && fs.data("/etc/passwd") == nil)
         try Checks.ensure((try? BoardRoot(URL(fileURLWithPath: "/"))) == nil)
         let config = "Example/.git/config"
+        try folder("Mirror/.git")
+        var partialRepos = try BoardSnapshot.read(root,now:now)
+        let repoHistory = BoardHistory(location:tmp.appendingPathComponent("RepoHistory"))
+        var baseline = BoardSnapshot(root:root,when:Calendar.current.date(byAdding:.day,value:-7,to:now)!)
+        baseline.add("changes",.repositories,"",0,"")
+        _ = try repoHistory.merge(baseline)
+        partialRepos.history = try repoHistory.merge(partialRepos)
+        guard let changed = partialRepos.cards.first(where: { $0.id == "changes" }) else { throw BoardFailure.invalid }
+        try Checks.ensure(partialRepos.incomplete.contains("changes") && changed.value == "1")
+        try Checks.ensure(changed.note == tr("확인한 저장소","Checked") + " 1/2")
+        try Checks.ensure(partialRepos.history.last?.values["changes"] == nil && partialRepos.change(changed,days:7) == nil)
+        try fm.removeItem(at:dir.appendingPathComponent("Mirror/.git"))
+        print("PASS partial repository count and coverage without a sample or delta")
         let original = fs.text(config) ?? ""
         for unsafe in ["[filter \"x\"]\n clean = ignored","[include]\n path = ignored","[core] fsmonitor = true","[core] worktree = ../"] {
             try write(config,unsafe)
@@ -173,6 +191,109 @@ enum BoardTests {
         try folder("Replacement")
         try Checks.ensure((try? BoardFiles(root)) == nil)
         print("Scoped workspace discovery and replacement checks OK")
+        try dailyHistory(in:tmp)
+    }
+
+    static func sameDayRemovals(root: BoardRoot, now: Date, history: BoardHistory) throws {
+        var first = BoardSnapshot(root:root,when:now)
+        first.add("stale",.work,"",3,"")
+        first.add("missing",.repositories,"",2,"")
+        first.add("projects",.projects,"",1,"")
+        _ = try history.merge(first)
+        // Resolved stale goals disappear. An unread repository must keep its last good count.
+        var next = BoardSnapshot(root:root,when:now)
+        next.add("projects",.projects,"",2,"")
+        let files = try BoardFiles(root)
+        files.markPartial()
+        next.finishSection(files,"missing")
+        let updated = try history.merge(next)
+        try Checks.ensure(updated.last?.values == ["projects":2,"missing":2])
+        try Checks.ensure(try history.load(root).last?.values == updated.last?.values)
+        var cleared = BoardSnapshot(root:root,when:now)
+        cleared.add("projects",.projects,"",2,"")
+        _ = try history.merge(cleared)
+        try Checks.ensure(try history.load(root).last?.values == ["projects":2])
+        _ = try history.merge(BoardSnapshot(root:root,when:now))
+        try Checks.ensure(try history.load(root).isEmpty)
+        print("PASS removed cards, unread metrics and final same-day value removal on disk")
+    }
+
+    @MainActor static func dailyHistory(in tmp: URL) throws {
+        let fm = FileManager.default
+        let dir = tmp.appendingPathComponent("Large workspace")
+        let goals = dir.appendingPathComponent(".ai-state/goals")
+        let sample = Data((#"{"status":"complete"}"# + String(repeating:" ",count:3072)).utf8)
+        // Cross both the directory traversal boundary and the general 12 MiB read budget.
+        for n in 0..<4100 {
+            let target = goals.appendingPathComponent(n == 0 ? "dist" : String(n))
+            try fm.createDirectory(at:target,withIntermediateDirectories:true)
+            let data = n == 0 ? Data(#"{"status":"closed"}"#.utf8) : sample
+            try data.write(to:target.appendingPathComponent("goal.json"))
+        }
+        let root = try BoardRoot(dir)
+        let now = Date()
+        let full = try BoardSnapshot.read(root,now:now)
+        try Checks.ensure(!full.partial && full.cards.first { $0.id == "goals" }?.count == 4099)
+        try Checks.ensure(full.rows.contains { $0.area == .timeline && $0.name == "dist" && $0.detail == tr("종료","Closed") })
+        try Checks.ensure(!full.rows.contains { $0.area == .work && $0.name == "dist" })
+        let log = BoardHistory(location:tmp.appendingPathComponent("LargeHistory"))
+        var past = BoardSnapshot(root:root,when:Calendar.current.date(byAdding:.day,value:-7,to:now)!)
+        past.add("projects",.projects,"",1,"")
+        past.add("goals",.work,"",4000,"")
+        _ = try log.merge(past)
+        try Data("{".utf8).write(to:goals.appendingPathComponent("1/goal.json"))
+        var broken = try BoardSnapshot.read(root,now:now)
+        broken.history = try log.merge(broken)
+        let project = broken.cards.first { $0.id == "projects" }!
+        let count = full.cards.first { $0.id == "goals" }!
+        let partialCount = broken.cards.first { $0.id == "goals" }!
+        try Checks.ensure(partialCount.value == "4098" && partialCount.note.contains("4099/4100"))
+        try Checks.ensure(partialCount.fraction == 4098.0 / 4099.0 && broken.change(partialCount,days:7) == nil)
+        try Checks.ensure(broken.partial && broken.history.last?.values["goals"] == nil)
+        try Checks.ensure(broken.change(project,days:7) == -1 && broken.change(count,days:7) == nil)
+        var valid = full
+        valid.history = try log.merge(full)
+        try Checks.ensure(valid.change(count,days:7) == 99)
+        let retained = try log.merge(broken)
+        try Checks.ensure(retained.count == 2 && retained.last?.values["goals"] == 4099)
+        print("PASS 4,100 goals, closed status, incomplete samples and same-day repair")
+
+        let gb = 1_000_000_000
+        let low = BoardSnapshot.diskCard(free:55*gb,total:500*gb)
+        try Checks.ensure(low.tone == .watch && low.value.contains("11%") && low.value.contains("GB"))
+        try Checks.ensure(BoardSnapshot.diskCard(free:9*gb,total:40*gb).tone == .bad)
+        try Checks.ensure(BoardSnapshot.diskCard(free:40*gb,total:1000*gb).tone == .bad)
+        try Checks.ensure(BoardSnapshot.diskCard(free:20*gb,total:100*gb).tone == .normal)
+
+        let suite = "dev.cozyharness.daily." + UUID().uuidString
+        let defaults = UserDefaults(suiteName:suite)!
+        defer { defaults.removePersistentDomain(forName:suite) }
+        let quiet = tmp.appendingPathComponent("Hidden board")
+        try fm.createDirectory(at:quiet,withIntermediateDirectories:true)
+        let storage = tmp.appendingPathComponent("Background")
+        let model = BoardModel(defaults:defaults,historyFolder:{storage})
+        try model.add(quiet)
+        let selected = model.selected!
+        let history = BoardHistory(location:storage)
+        let yesterday = Calendar.current.date(byAdding:.day,value:-1,to:now)!
+        var previous = BoardSnapshot(root:selected,when:yesterday)
+        previous.add("projects",.projects,"",1,"")
+        _ = try history.merge(previous)
+        model.startDailyRecording()
+        defer { model.stopDailyRecording() }
+        let deadline = Date().addingTimeInterval(6)
+        while Date() < deadline && (try? history.load(selected).count) != 2 {
+            RunLoop.current.run(until:Date().addingTimeInterval(0.03))
+        }
+        let recorded = try history.load(selected)
+        try Checks.ensure(recorded.count == 2 && recorded.last?.values["projects"] == 0 && model.snapshot == nil)
+        try fm.createDirectory(at:quiet.appendingPathComponent("New"),withIntermediateDirectories:true)
+        let restarted = BoardModel(defaults:defaults,historyFolder:{storage})
+        restarted.recordMissingDays()
+        RunLoop.current.run(until:Date().addingTimeInterval(0.25))
+        let afterRestart = try history.load(selected)
+        try Checks.ensure(afterRestart.count == 2 && afterRestart.last?.values["projects"] == 0)
+        print("PASS disk thresholds, hidden daily recording and restart deduplication")
     }
     @MainActor static func preview(_ model: BoardModel, skill: URL, path: String?, areas: [BoardArea] = BoardArea.allCases) throws {
         _ = NSApplication.shared

@@ -10,9 +10,14 @@ import UniformTypeIdentifiers
     @Published private(set) var loading = false
     @Published var area: BoardArea = .overview
     private var timer: Timer?
+    private var dailyTimer: Timer?
+    private var dailyJob: Task<Void,Never>?
+    private var sampled: [UUID:String] = [:]
     private var visible = false
     var monitor: MonitorFile? {
-        guard let id = selected?.id else { return nil }
+        selected.flatMap { report(for:$0.id) }
+    }
+    private func report(for id: UUID) -> MonitorFile? {
         return defaults.data(forKey:"monitor-" + id.uuidString).flatMap { try? JSONDecoder().decode(MonitorFile.self,from:$0) }
     }
     func monitorFile(disconnect: Bool = false) {
@@ -109,6 +114,8 @@ import UniformTypeIdentifiers
     func remove() {
         guard let current = selected else { return }
         stop()
+        dailyJob?.cancel()
+        sampled[current.id] = nil
         defaults.removeObject(forKey:"monitor-" + current.id.uuidString)
         if let dir = try? historyFolder() {
             Task { await BoardRecorder.shared.forget(current,folder:dir) }
@@ -116,6 +123,47 @@ import UniformTypeIdentifiers
         roots.removeAll { $0.id == current.id }
         save()
         select(roots.first)
+    }
+
+    // Check the local calendar on launch and after sleep. Scan registered folders
+    // serially, and leave the foreground selection and its refresh cycle alone.
+    func startDailyRecording() {
+        dailyTimer?.invalidate()
+        dailyTimer = Timer.scheduledTimer(withTimeInterval:300,repeats:true) { [weak self] _ in
+            Task { @MainActor in self?.recordMissingDays() }
+        }
+        recordMissingDays()
+    }
+    func stopDailyRecording() {
+        dailyTimer?.invalidate()
+        dailyJob?.cancel()
+    }
+    func recordMissingDays() {
+        guard dailyJob == nil else { return }
+        let day = BoardDay.key(Date())
+        let pending = roots.filter { sampled[$0.id] != day && !(visible && selected == $0) }
+        guard !pending.isEmpty else { return }
+        dailyJob = Task { [weak self] in
+            guard let self else { return }
+            defer { dailyJob = nil }
+            for root in pending {
+                guard !Task.isCancelled, BoardDay.key(Date()) == day else { return }
+                guard roots.contains(root), !(visible && selected == root) else { continue }
+                let monitor = report(for:root.id)
+                let folder = historyFolder
+                let scan = Task.detached(priority:.background) {
+                    let dir = try folder()
+                    if try await BoardRecorder.shared.hasToday(root,folder:dir) { return }
+                    let data = try BoardSnapshot.read(root,monitor:monitor)
+                    try Task.checkCancellation()
+                    _ = try await BoardRecorder.shared.record(data,folder:dir,onlyIfMissing:true)
+                }
+                do {
+                    try await withTaskCancellationHandler(operation:{ try await scan.value },onCancel:{ scan.cancel() })
+                    if !Task.isCancelled { sampled[root.id] = day }
+                } catch { continue }
+            }
+        }
     }
     func display(_ show: Bool) {
         visible = show
@@ -156,7 +204,9 @@ import UniformTypeIdentifiers
             self.loading = false
             self.job = nil
             switch result {
-            case .success(let data): self.snapshot = data
+            case .success(let data):
+                self.snapshot = data
+                if !data.historyError { self.sampled[root.id] = BoardDay.key(data.when) }
             case .failure:
                 self.snapshot = nil
                 self.problem = tr("이 폴더를 읽을 수 없습니다. 위치와 권한을 확인하고 다시 등록하세요.",

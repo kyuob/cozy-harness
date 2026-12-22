@@ -4,6 +4,7 @@ extension BoardSnapshot {
     static func statusTitle(_ status: String) -> String {
         switch status {
         case "complete","completed","done": return tr("완료","Completed")
+        case "closed": return tr("종료","Closed")
         case "active","in_progress": return tr("진행 중","In progress")
         case "open": return tr("대기","Open")
         case "blocked": return tr("진행 보류","Blocked")
@@ -22,13 +23,13 @@ extension BoardSnapshot {
         return iso.date(from:raw)
     }
 
-    mutating func workflow(_ files: BoardFiles, projects: [String]) {
+    mutating func workflow(_ files: BoardFiles, projects: [String], goalFiles: BoardFiles) {
         let active = ".ai-state/active"
         let goals = ".ai-state/goals"
         if files.info(active,folder:true) != nil {
             var expired = 0, running = 0
             for file in files.names(active) where file.hasSuffix(".md") && file.lowercased() != "readme.md" {
-                guard let text = files.text(active+"/"+file) else { continue }
+                guard let text = files.text(active+"/"+file) else { files.markPartial(); continue }
                 func field(_ name: String) -> String? {
                     let key = "- "+name+":"
                     return text.split(whereSeparator:\.isNewline).first { $0.hasPrefix(key) }?
@@ -47,14 +48,22 @@ extension BoardSnapshot {
             add("running",.work,tr("작업 중인 담당자","Active assignments"),running,
                 tr("만료된 잠금","Expired locks") + " \(expired)",expired > 0 ? .watch : .normal)
         }
-        if files.info(goals,folder:true) != nil {
+        finishSection(files,"running")
+        if goalFiles.info(goals,folder:true) != nil {
             var finished = 0, total = 0, stale = 0, week = 0
-            for name in files.names(goals,limit:1024,folders:true) {
+            let iso = ISO8601DateFormatter(), fractional = ISO8601DateFormatter()
+            fractional.formatOptions.insert(.withFractionalSeconds)
+            let names = goalFiles.names(goals,limit:BoardFiles.goalLimit,folders:true)
+            let listingComplete = !goalFiles.partial
+            for name in names {
                 guard !Task.isCancelled else { return }
-                guard let data = files.data(goals+"/"+name+"/goal.json"),
+                guard let data = goalFiles.data(goals+"/"+name+"/goal.json"),
                       let obj = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
-                      let status = obj["status"] as? String else { files.markPartial(); continue }
-                let date = ["completed_at","updated_at","created_at"].compactMap { Self.timestamp(obj[$0] as? String) }.first
+                      let status = obj["status"] as? String, !status.isEmpty else { goalFiles.markPartial(); continue }
+                let date = ["completed_at","updated_at","created_at"].lazy.compactMap { key -> Date? in
+                    guard let raw = obj[key] as? String else { return nil }
+                    return iso.date(from:raw) ?? fractional.date(from:raw)
+                }.first
                 let complete = ["complete","completed","done"].contains(status)
                 let old = ["active","in_progress","open"].contains(status) && (date.map { when.timeIntervalSince($0) > 604800 } ?? false)
                 total += 1
@@ -65,22 +74,27 @@ extension BoardSnapshot {
                 if old { stale += 1 }
                 let detail = old ? tr("7일 넘게 변경 없음","Inactive for over 7 days") : Self.statusTitle(status)
                 rows.append(BoardRow(area:.timeline,name:name,detail:detail,tone:complete ? .good : old ? .watch : .normal,date:date))
-                if !complete {
+                if !complete && status != "closed" {
                     rows.append(BoardRow(area:.work,name:name,detail:detail,tone:old ? .watch : .normal,date:date))
                 }
             }
-            add("goals",.work,tr("완료한 목표","Goals completed"),finished,
-                tr("전체 \(total) · 최근 7일 \(week)","Of \(total) · \(week) this week"),.normal)
+            let coverage = listingComplete ? "\(total)/\(names.count)" : "\(total)"
+            let note = goalFiles.partial
+                ? tr("확인한 목표 \(coverage) · 최근 7일 \(week)","Checked \(coverage) · \(week) this week")
+                : tr("전체 \(total) · 최근 7일 \(week)","Of \(total) · \(week) this week")
+            add("goals",.work,tr("완료한 목표","Goals completed"),finished,note)
             if total > 0 { cards[cards.count-1].fraction = Double(finished)/Double(total) }
             if stale > 0 { add("stale",.work,tr("멈춘 목표","Stale goals"),stale,tr("7일 넘게 변경 없음","Inactive for over 7 days"),.watch) }
         }
+        finishSection(goalFiles,"goals","stale")
+        if incomplete.contains("projects") { files.markPartial() }
         var open = 0, done = 0, sources = 0
         for dir in [""] + projects where !Task.isCancelled {
             for filename in files.names(dir) {
                 let upper = filename.uppercased()
                 guard upper.hasSuffix(".MD"),["TODO","TASKS","ROADMAP","BACKLOG","PROGRESS","STATUS"].contains(where:upper.hasPrefix) else { continue }
                 let p = dir.isEmpty ? filename : dir+"/"+filename
-                guard let body = files.text(p) else { continue }
+                guard let body = files.text(p) else { files.markPartial(); continue }
                 sources += 1
                 var todo = 0, checked = 0, code = false
                 for raw in body.split(whereSeparator:\.isNewline) {
@@ -96,6 +110,7 @@ extension BoardSnapshot {
             }
         }
         if sources > 0 { add("todo",.work,tr("남은 할 일","Open tasks"),open,tr("문서 \(sources) · 완료 \(done)","\(sources) documents · \(done) done")) }
+        finishSection(files,"todo")
     }
 
     mutating func harness(_ files: BoardFiles) {

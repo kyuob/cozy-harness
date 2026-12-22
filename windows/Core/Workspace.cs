@@ -17,12 +17,17 @@ sealed class Workspace
     public string Root {get;}
     public bool Partial {get;private set;}
     readonly Stopwatch clock=Stopwatch.StartNew();
-    int budget=3500;
+    const int GoalLimit=65_536;
+    readonly bool forGoals;
+    int budget;
+    long remainingBytes=64L*1024*1024;
     const FileAttributes Skip=FileAttributes.ReparsePoint|FileAttributes.Offline;
     static bool Sensitive(string segment)=>segment.ToLowerInvariant() is
         ".ssh" or ".aws" or ".kube" or ".gnupg" or ".azure" or "appdata" or ".config" or "credentials";
-    public Workspace(string path)
+    public Workspace(string path,bool forGoals=false)
     {
+        this.forGoals=forGoals;
+        budget=forGoals?GoalLimit+4096:3500;
         var absolute=Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         var home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var volume=Path.GetPathRoot(absolute);
@@ -38,7 +43,7 @@ sealed class Workspace
         Root=absolute;
     }
     internal bool TimeLeft {
-        get { if(clock.ElapsedMilliseconds<12000 && budget>0)return true;Partial=true;return false; }
+        get { if(clock.ElapsedMilliseconds<(forGoals?30000:12000) && budget>0)return true;Partial=true;return false; }
     }
     public string? Resolve(string relative)
     {
@@ -63,9 +68,10 @@ sealed class Workspace
         var names=new List<string>();
         try {
             foreach(var child in Directory.EnumerateFileSystemEntries(path)){
-                if(--budget<1 || !TimeLeft || names.Count>=384){Partial=true;break;}
+                if(--budget<1 || !TimeLeft || names.Count>=(forGoals?GoalLimit:384)){Partial=true;break;}
                 var name=Path.GetFileName(child);
-                if(name is "node_modules" or ".git" or "dist" or ".build" or "bin" or "obj" or ".venv" || Sensitive(name))continue;
+                if(Sensitive(name) || (forGoals ? name.StartsWith('.') :
+                    name is "node_modules" or ".git" or "dist" or ".build" or "bin" or "obj" or ".venv"))continue;
                 var attr=File.GetAttributes(child);
                 if((attr&Skip)!=0){Partial=true;continue;}
                 if(attr.HasFlag(FileAttributes.Directory)==folders) names.Add(name);
@@ -87,7 +93,8 @@ sealed class Workspace
                     throw new IOException();
             }
             var length=stream.Length;
-            if(length>max)throw new IOException();
+            if(length>max || length>remainingBytes)throw new IOException();
+            remainingBytes-=length;
             var data=new byte[length];
             stream.ReadExactly(data);
             return new UTF8Encoding(false,true).GetString(data).TrimStart('\uFEFF');
@@ -108,18 +115,52 @@ sealed class Workspace
     static extern bool GetFileInformationByHandle(SafeFileHandle h,out Info info);
 }
 
-sealed record Item(string Section,string Title,string Value);
-sealed record Day(DateTime Date,int Projects,int? Changed,int Active,int Done);
-sealed record Snapshot(List<Item> Items,Day Totals,bool Partial);
+enum DiskLevel { Normal,Low,Critical }
+sealed record Item(string Section,string Title,string Value,DiskLevel Disk=DiskLevel.Normal);
+sealed record Day(DateTime Date,int? Projects,int? Changed,int? Active,int? Done);
+sealed record Snapshot(List<Item> Items,Day Totals,bool Partial,int? DisplayDone);
 static partial class Dashboard
 {
     static string T(string ko,string en)=>System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="ko"?ko:en;
+    internal static Item DiskSpace(long free,long total)
+    {
+        var percent=(int)Math.Clamp(100.0*free/total,0,100);
+        var gb=free/1_000_000_000.0;
+        var level=percent<5 || gb<10 ? DiskLevel.Critical : percent<15 || gb<20 ? DiskLevel.Low : DiskLevel.Normal;
+        return new("services",T("디스크 여유","Free disk"),$"{percent}% · {gb:F1} GB",level);
+    }
+
+    static (int? Display,int? Recorded) CountGoals(string root,List<Item> items)
+    {
+        // Keep many small JSON files independent of Git traversal and its time limit.
+        var goals=new Workspace(root,forGoals:true);
+        int done=0,total=0,closed=0;
+        bool valid=true;
+        var names=goals.Names(".ai-state/goals",true).ToArray();
+        bool listingComplete=!goals.Partial;
+        foreach(var name in names){
+            if(!goals.TimeLeft)break;
+            var status=Value(goals.Json(".ai-state/goals/"+name+"/goal.json"),"status");
+            if(string.IsNullOrWhiteSpace(status)){valid=false;continue;}
+            total++;
+            if(status is "complete" or "completed" or "done")done++;
+            if(status=="closed")closed++;
+        }
+        valid &= !goals.Partial;
+        int? display=valid || total>0 ? done : null;
+        items.Add(new("work",T("완료한 목표","Completed goals"),display.HasValue?$"{done} / {total}":"—"));
+        if(!valid)items.Add(new("work",T("확인한 목표","Goals checked"),listingComplete?$"{total} / {names.Length}":total.ToString()));
+        if(closed>0)items.Add(new("work",T("종료한 목표","Closed goals"),closed.ToString()));
+        return (display,valid?done:null);
+    }
+
     public static Snapshot Scan(string root,string? monitor=null)
     {
         var fs=new Workspace(root);
         var items=new List<Item>();
         int changed=0,repos=0,unknown=0;
         var projects=fs.Names("",true).Where(x=>!x.StartsWith('.')).ToArray();
+        int? projectCount=fs.Partial?null:projects.Length;
         foreach(var folder in projects){
             var path=fs.Resolve(folder);
             if(path!=null)items.Add(new("projects",folder,Directory.GetLastWriteTime(path).ToString("yyyy-MM-dd")));
@@ -140,15 +181,19 @@ static partial class Dashboard
             }
         }
         Discover("",0);
-        var active=fs.Names(".ai-state/active",false).Count(x=>x.EndsWith(".md")&&x!="README.md"&&
-            fs.Read(".ai-state/active/"+x)?.Contains("Status: in_progress")==true);
-        var goals=fs.Names(".ai-state/goals",true).ToList();
-        int done=goals.Count(x=>Value(fs.Json(".ai-state/goals/"+x+"/goal.json"),"status")=="complete");
+        int? changedCount=fs.Partial||repos>=32||unknown>0?null:changed;
+        var assignments=new Workspace(root);
+        int? active=0;
+        foreach(var name in assignments.Names(".ai-state/active",false).Where(x=>x.EndsWith(".md")&&x!="README.md")){
+            var content=assignments.Read(".ai-state/active/"+name);
+            if(content==null)active=null;
+            else if(content.Contains("Status: in_progress"))active++;
+        }
+        if(assignments.Partial)active=null;
         int open=0;
         foreach(var name in new[]{"TODO.md","ROADMAP.md","README.md"})
             if(fs.Read(name) is {} md)open+=Regex.Matches(md,@"(?m)^\s*[-*] \[ \]").Count;
-        items.Add(new("work",T("진행 중인 작업 기록","Active assignments"),active.ToString()));
-        items.Add(new("work",T("완료한 목표","Completed goals"),$"{done} / {goals.Count}"));
+        items.Add(new("work",T("진행 중인 작업 기록","Active assignments"),active?.ToString()??"—"));
         items.Add(new("work",T("남은 체크리스트","Unchecked items"),open.ToString()));
         int skills=0,agents=0;
         var hooks=new HashSet<string>();
@@ -165,6 +210,10 @@ static partial class Dashboard
         items.Add(new("harness",T("규칙 파일","Rule files"),rules.ToString()));
         items.Add(new("harness",T("훅 유형","Hook types"),hooks.Count.ToString()));
         JsonElement? services=null;
+        try{
+            var drive=new DriveInfo(Path.GetPathRoot(fs.Root)!);
+            if(drive.TotalSize>0)items.Add(DiskSpace(drive.AvailableFreeSpace,drive.TotalSize));
+        }catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){/* Optional volume information. */}
         if(monitor==null)services=fs.Json(".cozy/data/services.json");
         else if(Path.GetExtension(monitor).Equals(".json",StringComparison.OrdinalIgnoreCase))
             try{services=new Workspace(Path.GetDirectoryName(monitor)!).Json(Path.GetFileName(monitor));}
@@ -173,20 +222,38 @@ static partial class Dashboard
         if(services is {ValueKind:JsonValueKind.Object} obj && obj.TryGetProperty("services",out var list) && list.ValueKind==JsonValueKind.Object) {
             var now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             bool fresh=obj.TryGetProperty("last_run",out var last) && last.ValueKind==JsonValueKind.Number &&
-                last.TryGetInt64(out var timestamp) && timestamp<=now && timestamp>=now-1800;
+                last.TryGetDouble(out var timestamp) && timestamp<=now+60 && timestamp>=now-1800;
             foreach(var s in list.EnumerateObject().Take(64)){
+                if(s.Name=="disk")continue;
                 var state=Value(s.Value,"status");
                 items.Add(new("services",Value(s.Value,"name")??s.Name,fresh&&state!=null?state:T("상태 미확인","Unknown")));
             }
         }
         Widgets(fs,items);
-        return new(items,new(DateTime.Today,projects.Length,unknown>0?null:changed,active,done),fs.Partial||repos>=32);
+        var goals=CountGoals(root,items);
+        return new(items,new(DateTime.Today,projectCount,changedCount,active,goals.Recorded),
+            fs.Partial||changedCount==null||active==null||goals.Recorded==null,goals.Display);
     }
     static partial void Widgets(Workspace fs,List<Item> items);
     static string? Value(JsonElement? obj,string key)=>obj is {ValueKind:JsonValueKind.Object} x &&
         x.TryGetProperty(key,out var value)&&value.ValueKind==JsonValueKind.String ? value.GetString() : null;
-    public static Day[] History(IEnumerable<Day> records,Day today)=>records.Where(d=>d.Date<today.Date && d.Date>today.Date.AddDays(-31))
-        .Append(today).OrderBy(d=>d.Date).ToArray();
+    public static bool NeedsSample(Day[] records,DateTime date)=>!records.Any(d=>d?.Date==date.Date);
+    public static int? GoalChange(Day[] records,Day today,int days)
+    {
+        // A missing date is a gap, not a zero or a request for the nearest sample.
+        var baseline=records.LastOrDefault(d=>d?.Date==today.Date.AddDays(-days));
+        return today.Done-baseline?.Done;
+    }
+    public static Day[] History(Day[] records,Day today)
+    {
+        var old=records.LastOrDefault(d=>d?.Date==today.Date);
+        var merged=new Day(today.Date,today.Projects??old?.Projects,today.Changed??old?.Changed,
+                           today.Active??old?.Active,today.Done??old?.Done);
+        var keep=records.Where(d=>d!=null && d.Date<today.Date && d.Date>today.Date.AddDays(-31));
+        if(merged is {Projects:not null} or {Changed:not null} or {Active:not null} or {Done:not null})
+            keep=keep.Append(merged);
+        return keep.OrderBy(d=>d.Date).ToArray();
+    }
 
     static async System.Threading.Tasks.Task<string> ReadStatus(StreamReader stream)
     {

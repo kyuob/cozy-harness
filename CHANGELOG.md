@@ -2,6 +2,13 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
+## [1.1.4](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.4) — 2026-12-22
+
+- The Mac dashboard counts goals in larger workspaces and keeps daily records for registered folders while the app is running, even with the window closed.
+- Cards show available counts when a scan is incomplete. Daily history and 7, 14 and 30 day comparisons use verified totals. Resolved warnings clear from the current day.
+- Closed goals leave the open task list. Disk space now shows both GB and percentage, with warnings when space runs low.
+- Korean demo events show the agent name once per log entry.
+
 ## [1.1.3](https://github.com/kyuob/cozy-harness/releases/tag/v1.1.3) — 2026-12-20
 
 - On Mac, review release notes at launch, skip one version, ask again next launch, or install the update and reopen the app.

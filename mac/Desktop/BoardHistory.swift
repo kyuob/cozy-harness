@@ -13,8 +13,14 @@ struct BoardDay: Codable, Sendable {
 
 actor BoardRecorder {
     static let shared = BoardRecorder()
-    func record(_ data: BoardSnapshot, folder: URL) throws -> [BoardDay] {
+    func hasToday(_ root: BoardRoot, folder: URL) throws -> Bool {
         try Task.checkCancellation()
+        let today = BoardDay.key(Date())
+        return try BoardHistory(location:folder).load(root).contains { $0.day == today && !$0.values.isEmpty }
+    }
+    func record(_ data: BoardSnapshot, folder: URL, onlyIfMissing: Bool = false) throws -> [BoardDay] {
+        try Task.checkCancellation()
+        if onlyIfMissing, try hasToday(data.root,folder:folder) { return [] }
         return try BoardHistory(location:folder).merge(data)
     }
     func forget(_ root: BoardRoot, folder: URL) {
@@ -37,11 +43,11 @@ struct BoardHistory {
     }
     func url(_ root: BoardRoot) -> URL { location.appendingPathComponent(root.id.uuidString + ".json") }
 
-    func merge(_ snapshot: BoardSnapshot) throws -> [BoardDay] {
+    func load(_ root: BoardRoot) throws -> [BoardDay] {
         let fm = FileManager.default
         try fm.createDirectory(at:location,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         guard try fm.attributesOfItem(atPath:location.path)[.type] as? FileAttributeType == .typeDirectory else { throw BoardFailure.invalid }
-        let path = url(snapshot.root)
+        let path = url(root)
         var days: [BoardDay] = []
         if fm.fileExists(atPath:path.path) {
             let attrs = try fm.attributesOfItem(atPath:path.path)
@@ -56,30 +62,49 @@ struct BoardHistory {
                 if !fm.fileExists(atPath:copy.path) { try fm.moveItem(at:path,to:copy) }
             }
         }
+        return days
+    }
+
+    func merge(_ snapshot: BoardSnapshot) throws -> [BoardDay] {
+        let fm = FileManager.default
+        let path = url(snapshot.root)
+        var days = try load(snapshot.root)
         let cal = Calendar.current
         let today = cal.startOfDay(for:snapshot.when)
         let earliest = cal.date(byAdding:.day,value:-30,to:today) ?? today
         let start = BoardDay.key(earliest), current = BoardDay.key(today)
         var unique = [String:BoardDay]()
-        for day in days where day.day >= start && day.day < current { unique[day.day] = day }
+        for day in days where day.day >= start && day.day <= current { unique[day.day] = day }
+        let previous = unique.removeValue(forKey:current)?.values ?? [:]
         days = unique.values.sorted { $0.day < $1.day }
-        if !snapshot.partial {
-            var values: [String:Int] = [:]
-            for c in snapshot.cards where c.area != .custom { values[c.id] = c.count }
-            values["serviceTotal"] = snapshot.serviceTotal
+        // A complete scan replaces its section, including cards that have disappeared.
+        var values = previous.filter { snapshot.incomplete.contains($0.key) }
+        for c in snapshot.cards where c.area != .custom && !snapshot.incomplete.contains(c.id) {
+            // A report that is too old supplies neither side of a new service ratio.
+            if c.id == "services" && c.count == nil {
+                values["services"] = previous["services"]
+                values["serviceTotal"] = previous["serviceTotal"]
+                continue
+            }
+            guard let count = c.count else { continue }
+            if c.id == "services" { values["serviceTotal"] = snapshot.serviceTotal }
+            values[c.id] = count
+        }
+        if !values.isEmpty {
             days.append(BoardDay(day:current,values:values))
             days = Array(days.suffix(31))
-            let encoded = try JSONEncoder().encode(days)
-            try encoded.write(to:path,options:.atomic)
-            try fm.setAttributes([.posixPermissions:0o600],ofItemAtPath:path.path)
         }
+        if previous == values { return days }
+        let encoded = try JSONEncoder().encode(days)
+        try encoded.write(to:path,options:.atomic)
+        try fm.setAttributes([.posixPermissions:0o600],ofItemAtPath:path.path)
         return days
     }
 }
 
 extension BoardSnapshot {
     func change(_ card: BoardCard, days: Int) -> Int? {
-        guard !partial, let value = card.count,
+        guard !incomplete.contains(card.id), let value = card.count,
               let past = Calendar.current.date(byAdding:.day,value:-days,to:when),
               let base = history.first(where: { $0.day == BoardDay.key(past) && (card.id != "services" || $0.values["serviceTotal"] == serviceTotal) })?.values[card.id],
               base >= 0 && value >= 0 else { return nil }

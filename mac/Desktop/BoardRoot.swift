@@ -34,15 +34,19 @@ struct BoardRoot: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
-// One instance per background scan. Descend from a pinned directory, never via a project symlink.
+// Each reader has a bounded budget and a pinned root. Never follow a project symlink.
 final class BoardFiles {
     let root: BoardRoot
     private let descriptor: Int32
     private(set) var partial = false
-    private var remaining = 12 * 1024 * 1024
+    private var remaining: Int
+    private let forGoals: Bool
+    static let goalLimit = 65_536
     static let skipped: Set<String> = ["node_modules","archive","build","dist","DerivedData","Pods","vendor","target","Library","__pycache__"]
 
-    init(_ root: BoardRoot) throws {
+    init(_ root: BoardRoot, forGoals: Bool = false) throws {
+        self.forGoals = forGoals
+        remaining = (forGoals ? 64 : 12) * 1024 * 1024
         let fd = open(root.path, O_RDONLY | O_NOFOLLOW | O_DIRECTORY | O_CLOEXEC)
         var st = stat()
         guard fd >= 0, fstat(fd, &st) == 0, st.st_dev == root.device, st.st_ino == root.inode else {
@@ -85,16 +89,22 @@ final class BoardFiles {
         defer { closedir(d) }
         var rows = [String]()
         var seen = 0
-        while let item = readdir(d), !Task.isCancelled {
+        while !Task.isCancelled {
+            errno = 0
+            guard let item = readdir(d) else {
+                if errno != 0 { partial = true }
+                break
+            }
             seen += 1
-            guard seen < 4096 else { partial = true; break }
+            guard seen < (forGoals ? Self.goalLimit + 4096 : 4096) else { partial = true; break }
             let name = withUnsafePointer(to: &item.pointee.d_name) {
                 $0.withMemoryRebound(to: CChar.self, capacity: 1024) { String(validatingUTF8: $0) }
             }
-            guard let name, !name.hasPrefix("."), !Self.skipped.contains(name),
+            guard let name, !name.hasPrefix("."), forGoals || !Self.skipped.contains(name),
                   name.rangeOfCharacter(from: .controlCharacters) == nil else { continue }
             var st = stat()
-            guard fstatat(fd,name,&st,AT_SYMLINK_NOFOLLOW) == 0, st.st_dev == root.device,
+            guard fstatat(fd,name,&st,AT_SYMLINK_NOFOLLOW) == 0 else { partial = true; continue }
+            guard st.st_dev == root.device,
                   (st.st_mode & S_IFMT) == (folders ? S_IFDIR : S_IFREG) else { continue }
             if rows.count == limit { partial = true; break }
             rows.append(name)
@@ -135,4 +145,8 @@ final class BoardFiles {
         names(relative,limit: 80,folders: true).map { relative.isEmpty ? $0 : relative + "/" + $0 }
     }
     func markPartial() { partial = true }
+    func takePartial() -> Bool {
+        defer { partial = false }
+        return partial
+    }
 }

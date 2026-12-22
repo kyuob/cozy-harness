@@ -130,7 +130,7 @@ sealed partial class Shell
     void ShowStudio()
     {
         Restore();
-        refresh.Stop();dashboard.Visibility=Visibility.Collapsed;
+        dashboard.Visibility=Visibility.Collapsed;
         stage.Visibility=Visibility.Visible;
     }
     void Welcome()

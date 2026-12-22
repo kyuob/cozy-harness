@@ -32,6 +32,7 @@ sealed partial class Shell
     int days=7;
     int scan;
     bool loading;
+    bool recording;
     string? scanIssue;
     void SetupBoard(System.Windows.Forms.ContextMenuStrip menu)
     {
@@ -44,20 +45,54 @@ sealed partial class Shell
         tools.Children.Add(ActionButton(Pick("대시보드","Dashboard"),OpenBoard));
         menu.Items.Insert(1,new System.Windows.Forms.ToolStripMenuItem(Pick("대시보드","Dashboard"),null,(_,_)=>OpenBoard()));
         PreviewKeyDown+=(_,e)=>{if(e.Key==Key.D2 && Keyboard.Modifiers==ModifierKeys.Control){OpenBoard();e.Handled=true;}};
-        refresh.Tick+=(_,_)=>{if(dashboard.IsVisible && !loading && current!=null)RefreshBoard();};
+        refresh.Tick+=(_,_)=>{
+            if(dashboard.IsVisible && !loading && current!=null)RefreshBoard();
+            RecordMissingDays();
+        };
+        Loaded+=(_,_)=>{refresh.Start();RecordMissingDays();};
         Closed+=(_,_)=>refresh.Stop();
         try{
             if(File.Exists(BoardPath))folders=(JsonSerializer.Deserialize<List<Folder>>(File.ReadAllText(BoardPath))??[])
                 .Where(f=>f!=null&&!string.IsNullOrEmpty(f.Root)&&f.History!=null).Take(32).ToList();
+            foreach(var entry in folders)entry.History=entry.History.Where(day=>day!=null).ToArray();
         } catch(Exception e)when(e is JsonException or IOException or UnauthorizedAccessException){folders=[];}
         current=folders.FirstOrDefault();
     }
-    void SaveFolders()
+    async void RecordMissingDays()
+    {
+        if(recording||closed)return;
+        recording=true;
+        try {
+            foreach(var entry in folders.ToArray()){
+                if(closed)return;
+                if(!folders.Contains(entry)||(entry==current && (dashboard.IsVisible||loading))||
+                   !Dashboard.NeedsSample(entry.History,DateTime.Today))continue;
+                try{
+                    var report=entry.Monitor;
+                    var data=await Task.Run(()=>Dashboard.Scan(entry.Root,report));
+                    if(closed || !folders.Contains(entry) || report!=entry.Monitor ||
+                       (entry==current && (dashboard.IsVisible||loading)) ||
+                       !Dashboard.NeedsSample(entry.History,data.Totals.Date))continue;
+                    var previous=entry.History;
+                    entry.History=Dashboard.History(previous,data.Totals);
+                    if(!SaveFolders(quiet:true))entry.History=previous;
+                }catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException
+                    or System.Security.SecurityException or System.ComponentModel.Win32Exception){
+                    // A disconnected folder must not interrupt the next registered workspace.
+                }
+            }
+        } finally {recording=false;}
+    }
+    bool SaveFolders(bool quiet=false)
     {
         try{
             Directory.CreateDirectory(Server.Data);
             File.WriteAllText(BoardPath+".new",JsonSerializer.Serialize(folders));File.Move(BoardPath+".new",BoardPath,true);
-        }catch(Exception e)when(e is IOException or UnauthorizedAccessException){MessageBox.Show(Pick("목록을 저장하지 못했어요.","Unable to save your list."));}
+            return true;
+        }catch(Exception e)when(e is IOException or UnauthorizedAccessException){
+            if(!quiet)MessageBox.Show(Pick("목록을 저장하지 못했어요.","Unable to save your list."));
+            return false;
+        }
     }
     void OpenBoard()
     {
@@ -93,7 +128,9 @@ sealed partial class Shell
             var result=await Task.Run(()=>Dashboard.Scan(entry.Root,entry.Monitor));
             if(closed||id!=scan)return;
             snapshot=result;
-            if(!result.Partial){entry.History=Dashboard.History(entry.History,result.Totals);SaveFolders();}
+            var previous=entry.History;
+            entry.History=Dashboard.History(previous,result.Totals);
+            if(!SaveFolders())entry.History=previous;
         } catch {if(id==scan)scanIssue=Pick("폴더에 접근할 수 없어요. 위치를 다시 확인해 주세요.","Could not read the folder. Check the location.");}
         finally{if(!closed && id==scan){loading=false;RenderBoard();}}
     }
@@ -141,12 +178,12 @@ sealed partial class Shell
         }
         if(section=="custom")WidgetSetup(board,custom);
         if(snapshot==null){board.Children.Add(Label(scanIssue??Pick("로컬 기록을 읽는 중…","Reading local records…"),15,Muted));return;}
-        if(snapshot.Partial)board.Children.Add(Label(Pick("일부 항목을 확인하지 못해 활동 기록에 저장하지 않았어요.","Some items were unavailable. This scan was not recorded."),14,Peach));
+        if(snapshot.Partial)board.Children.Add(Label(Pick("일부 항목을 읽지 못해 확인된 수치만 기록합니다.","Some items were unavailable. Only verified totals are recorded."),14,Peach));
         if(section=="overview"){
             var totals=snapshot.Totals;
             var cards=new WrapPanel();
             foreach(var (name,n) in new[]{(groups["projects"],totals.Projects),(Pick("변경된 저장소","Changed repos"),totals.Changed),
-              (Pick("진행 중","Active"),totals.Active),(Pick("완료한 목표","Goals done"),totals.Done)}){
+              (Pick("진행 중","Active"),totals.Active),(Pick("완료한 목표","Goals done"),snapshot.DisplayDone)}){
                 var col=new StackPanel{Width=132};col.Children.Add(Label(name,14,Muted));col.Children.Add(Label(n?.ToString()??"—",27,Peach));
                 var card=Card(col);card.Margin=new Thickness(0,6,9,6);cards.Children.Add(card);
             }
@@ -156,24 +193,32 @@ sealed partial class Shell
             var filters=Row();
             foreach(int period in new[]{7,14,30})filters.Children.Add(ActionButton(period+Pick("일"," days"),()=>{days=period;RenderBoard();},period==days));
             board.Children.Add(filters);
-            if(current.History.Length==0)board.Children.Add(Label(Pick("완전한 집계가 저장되면 표시돼요.","Complete scans appear here.")));
+            if(Dashboard.GoalChange(current.History,snapshot.Totals,days) is int delta)
+                Line(Pick($"완료한 목표 · {days}일 전 대비",$"Goals done · vs {days}d ago"),delta.ToString("+0;-0;0"));
+            if(current.History.Length==0)board.Children.Add(Label(Pick("기록이 저장되면 표시돼요.","Daily samples will appear here.")));
+            static string Count(int? n)=>n?.ToString()??"—";
             foreach(var d in current.History.Where(d=>d.Date>DateTime.Today.AddDays(-days)).OrderByDescending(d=>d.Date))
-                Line(d.Date.ToString("yyyy-MM-dd"),Pick($"프로젝트 {d.Projects}   변경 {d.Changed?.ToString()??"—"}   작업 {d.Active}   완료 {d.Done}",
-                    $"{d.Projects} projects   {d.Changed?.ToString()??"—"} changed   {d.Active} active   {d.Done} done"));
+                Line(d.Date.ToString("yyyy-MM-dd"),Pick($"프로젝트 {Count(d.Projects)}   변경 {Count(d.Changed)}   작업 {Count(d.Active)}   완료 {Count(d.Done)}",
+                    $"{Count(d.Projects)} projects   {Count(d.Changed)} changed   {Count(d.Active)} active   {Count(d.Done)} done"));
             return;
         }
         var list=snapshot.Items.Where(x=>section=="overview"? x.Section is "custom" or "services" or "work" : x.Section==section).ToList();
-        foreach(var item in list)Line(item.Title,item.Value);
+        foreach(var item in list)Line(item.Title,item.Value,item.Disk);
         if(list.Count==0&&section!="custom")board.Children.Add(Label(Pick("표시할 항목이 없어요.","No items found."),14,Muted));
     }
     partial void WidgetSetup(StackPanel panel,bool hasWidgets);
-    void Line(string name,string detail)
+    void Line(string name,string detail,DiskLevel disk=DiskLevel.Normal)
     {
         var row=new Grid{Margin=new Thickness(0,2,0,2)};
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1.3,GridUnitType.Star)});
         row.Children.Add(Label(name));
-        var value=Label(detail,14,Peach);Grid.SetColumn(value,1);row.Children.Add(value);
+        var color=disk switch {
+            DiskLevel.Critical=>System.Windows.Media.Brushes.LightCoral,
+            DiskLevel.Low=>System.Windows.Media.Brushes.Orange,
+            _=>Peach
+        };
+        var value=Label(detail,14,color);Grid.SetColumn(value,1);row.Children.Add(value);
         board.Children.Add(new Border{BorderBrush=Panel,BorderThickness=new Thickness(0,0,0,1),Child=row});
     }
 }

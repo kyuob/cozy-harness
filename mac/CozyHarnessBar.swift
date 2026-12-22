@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenus()
+        board.startDailyRecording()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.title = "🍳 …"
         statusItem.button?.target = self
@@ -181,6 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     func applicationWillTerminate(_ notification: Notification) {
         quitting = true
+        board.stopDailyRecording()
         board.display(false)
         timer?.invalidate()
         if let child = server, child.isRunning {
