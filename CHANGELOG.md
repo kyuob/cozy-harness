@@ -2,6 +2,11 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
+## [npm 1.1.4](https://www.npmjs.com/package/cozy-harness/v/1.1.4) — 2026-12-23
+
+- Published the first stable release of the standalone diorama CLI on npm. Run `bunx cozy-harness` with Bun 1.2 or later and open the address it prints in a WebGL browser.
+- Both the `latest` and `beta` tags pointed to 1.1.4 at release.
+
 ## [Linux 1.0.0](https://github.com/kyuob/cozy-harness/releases/tag/linux-v1.0.0) — 2026-12-23
 
 - First stable Linux desktop release for Ubuntu 24.04 x86-64. Install the DEB for a GTK4 dashboard and five diorama themes with WebKitGTK.

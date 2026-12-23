@@ -38,7 +38,7 @@ On other operating systems you can give your own agent the [AI Library prompt](h
 
 Requires [Bun](https://bun.sh/) `>= 1.2` and a browser with WebGL enabled.
 
-**From npm** ([cozy-harness](https://www.npmjs.com/package/cozy-harness)):
+**Install from npm** [![Latest version of cozy-harness on npm](https://img.shields.io/npm/v/cozy-harness/latest)](https://www.npmjs.com/package/cozy-harness)
 
 ```sh
 bun add -g cozy-harness      # or: npm i -g cozy-harness  (Bun must still be installed)
@@ -174,7 +174,7 @@ Windows용 Cozy Harness **1.2.1.0**이 Microsoft Store에 정식 출시됐습니
 
 [Bun](https://bun.sh/) `1.2` 이상과 WebGL이 되는 브라우저가 필요합니다.
 
-**npm으로 설치** ([cozy-harness](https://www.npmjs.com/package/cozy-harness)):
+**npm으로 설치** [![cozy-harness npm 최신 버전](https://img.shields.io/npm/v/cozy-harness/latest)](https://www.npmjs.com/package/cozy-harness)
 
 ```sh
 bun add -g cozy-harness      # 또는 npm i -g cozy-harness (Bun은 설치돼 있어야 합니다)
