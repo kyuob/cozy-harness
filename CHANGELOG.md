@@ -2,6 +2,13 @@
 
 All notable changes to Cozy Harness. Dates are in KST.
 
+## [Linux 1.0.0](https://github.com/kyuob/cozy-harness/releases/tag/linux-v1.0.0) — 2026-12-23
+
+- First stable Linux desktop release for Ubuntu 24.04 x86-64. Install the DEB for a GTK4 dashboard and five diorama themes with WebKitGTK.
+- Explore the demo in English or Korean. Connect local tools individually and review daily goals, Git changes, services and widgets.
+- Enable startup at sign-in with the DEB. On desktops with a compatible tray, keep tracking projects after closing the window.
+- The [Linux guide](docs/LINUX.md) covers checksums, manual updates and the AppImage's system requirements.
+
 ## [Windows 1.2.1.0 · Microsoft Store](https://apps.microsoft.com/detail/9n2mkp98wm2x) — 2026-12-23
 
 - The dashboard records daily activity for registered folders while Cozy Harness runs in the system tray, even with the window closed.

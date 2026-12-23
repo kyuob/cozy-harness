@@ -1,0 +1,20 @@
+window { background: @theme_bg_color; color: @theme_fg_color; }
+headerbar { padding: 5px 10px; }
+headerbar button { min-height: 28px; }
+button { border-radius: 9px; }
+button.suggested-action { background: #266858; color: white; border-color: #245c50; }
+button.suggested-action:hover { background: #328271; }
+.brand { font-weight: 700; font-size: 15px; }
+.title { font-size: 25px; font-weight: 800; }
+.section { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+.hint { opacity: .78; font-size: 14px; }
+.metric { font-size: 25px; font-weight: 700; font-feature-settings: "tnum"; }
+.tile {
+  padding: 18px 20px;
+  background: @theme_base_color;
+  border-radius: 16px;
+  border: 1px solid alpha(@theme_fg_color, .13);
+  box-shadow: 0 2px 5px alpha(black, .045);
+}
+.warn { color: #c46a16; }
+.bad { color: #d74545; }

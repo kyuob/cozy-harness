@@ -2,7 +2,7 @@
 
 ![Cozy Harness — Sunlit Atrium Buffet 2.5D diorama](docs/banner.jpg)
 
-[English](#english) · [한국어](#한국어) · [Windows & Mac downloads](https://kyuob.com/tools/cozy-harness/)
+[English](#english) · [한국어](#한국어) · [Windows, Mac and Linux downloads](https://kyuob.com/tools/cozy-harness/)
 
 ## English
 
@@ -25,6 +25,12 @@ Cozy Harness **1.2.1.0** for Windows is now available in the Microsoft Store. Th
 Choose **Start demo** to explore without connecting an AI account. Press **Ctrl+1** for the diorama or **Ctrl+2** for the dashboard. The Microsoft Store handles updates. The Store app and the GitHub beta keep separate settings and activity histories.
 
 For testing, the [unsigned GitHub beta 1.2.0-preview.1](https://github.com/kyuob/cozy-harness/releases/tag/win-v1.2.0-preview.1) is still available as a Setup EXE or ZIP with SHA-256 checksums. See the [Windows guide](docs/WINDOWS.md) and [code signing policy](docs/WINDOWS.md#code-signing-policy).
+
+### Linux app
+
+**[Download Cozy Harness 1.0.0 for Ubuntu 24.04 x86-64 (DEB)](https://github.com/kyuob/cozy-harness/releases/download/linux-v1.0.0/cozy-harness-desktop-amd64.deb)** · [Linux guide](docs/LINUX.md) · [AppImage and checksums](https://github.com/kyuob/cozy-harness/releases/tag/linux-v1.0.0)
+
+Open **Cozy Harness** to try the demo. Press **Ctrl+1** for the diorama or **Ctrl+2** to add a project to the dashboard. Choose which tools to connect in Settings. The app includes Bun. The AppImage needs system libraries and may need a dedicated AppArmor profile.
 
 On other operating systems you can give your own agent the [AI Library prompt](https://kyuob.com/blog/#workspace-dashboards) to create a dashboard.
 
@@ -155,6 +161,12 @@ Windows용 Cozy Harness **1.2.1.0**이 Microsoft Store에 정식 출시됐습니
 **데모로 시작**을 누르면 AI 계정을 연결하지 않고도 둘러볼 수 있습니다. **Ctrl+1**로 디오라마를, **Ctrl+2**로 대시보드를 엽니다. Microsoft Store에서 업데이트를 관리합니다. 스토어판과 GitHub 베타판은 설정과 작업 기록을 따로 저장합니다.
 
 테스트용 [GitHub 베타 1.2.0-preview.1](https://github.com/kyuob/cozy-harness/releases/tag/win-v1.2.0-preview.1)에는 **코드 서명이 없습니다.** 설치용 EXE, ZIP과 SHA-256 체크섬을 제공합니다. [Windows 사용 안내](docs/WINDOWS.md)와 [코드 서명 정책](docs/WINDOWS.md#code-signing-policy)을 먼저 확인하세요.
+
+### Linux 앱
+
+**[Ubuntu 24.04 x86-64용 Cozy Harness 1.0.0 다운로드(DEB)](https://github.com/kyuob/cozy-harness/releases/download/linux-v1.0.0/cozy-harness-desktop-amd64.deb)** · [Linux 설치 안내](docs/LINUX.md) · [AppImage와 체크섬](https://github.com/kyuob/cozy-harness/releases/tag/linux-v1.0.0)
+
+**코지 하네스**를 열면 데모로 시작합니다. **Ctrl+1**로 디오라마를 열고 **Ctrl+2**로 대시보드에 프로젝트를 추가하세요. 설정에서 연결할 도구를 선택할 수 있습니다. Bun은 앱에 포함됩니다. AppImage는 시스템 라이브러리가 필요하며 환경에 따라 별도의 AppArmor 프로필을 설정해야 합니다.
 
 다른 운영체제에서 대시보드가 필요하면 [AI 도서관의 프롬프트](https://kyuob.com/blog/#workspace-dashboards)를 자신의 에이전트에게 전달하세요.
 

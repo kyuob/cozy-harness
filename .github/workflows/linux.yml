@@ -1,0 +1,87 @@
+name: Linux desktop QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'qa-linux-*']
+    paths:
+      - 'linux/**'
+      - '.github/workflows/linux.yml'
+permissions:
+  contents: read
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.3.13'
+      - name: Ubuntu desktop dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends apparmor at-spi2-core
+          sudo apt-get install -y --no-install-recommends python3-gi python3-pygit2 gir1.2-gtk-4.0 gir1.2-webkit-6.0 zenity desktop-file-utils imagemagick fonts-noto-cjk fonts-noto-color-emoji xvfb xauth xdotool openbox dbus-x11 mesa-utils libgl1-mesa-dri squashfs-tools
+          bun install --frozen-lockfile
+      - name: Dashboard and shared regression tests
+        run: |
+          /usr/bin/python3 -B linux/test_board.py
+          bun run typecheck
+          bun run theme:validate
+          bun test ./tests/*.test.ts
+      - name: Package and install desktop
+        run: |
+          bash linux/build.sh
+          test "$(dpkg-deb -f dist/linux/cozy-harness-desktop-amd64.deb Version)" = "$(cat linux/VERSION)"
+          sudo apt-get install -y --no-install-recommends ./dist/linux/cozy-harness-desktop-amd64.deb
+          dpkg -V cozy-harness-desktop
+          cmp linux/VERSION /usr/lib/cozy-harness/VERSION
+          # Two root-owned test entry points need the same WebKit sandbox permission.
+          # Do not change the runner's sysctl, Python policy or WebKit sandbox.
+          sudo install -Dm755 dist/linux/CozyHarness-x86_64.AppImage /opt/cozy-harness/CozyHarness-x86_64.AppImage
+          printf '%s\n' '#!/usr/bin/python3 -IB' > "$RUNNER_TEMP/test-ui"
+          cat linux/test_ui.py >> "$RUNNER_TEMP/test-ui"
+          sudo install -m755 "$RUNNER_TEMP/test-ui" /opt/cozy-harness/test-ui
+          if sudo aa-enabled --quiet; then
+            sudo apparmor_parser --replace dist/linux/cozy-harness-appimage.apparmor
+            sed 's|/usr/bin/cozy-harness-desktop|/opt/cozy-harness/test-ui|;s/profile cozy-harness-desktop /profile cozy-harness-qa /' linux/cozy-harness-desktop.apparmor > "$RUNNER_TEMP/cozy-qa"
+            sudo apparmor_parser --replace "$RUNNER_TEMP/cozy-qa"
+          fi
+      - name: Isolated service and synthetic histories
+        run: /usr/bin/python3 -I -B linux/test_service.py
+      - name: Installed GTK and WebGL desktop
+        if: ${{ !cancelled() && hashFiles('dist/linux/SHA256SUMS') != '' }}
+        run: timeout 240 xvfb-run -a -s '-screen 0 1440x960x24 +extension GLX' dbus-run-session -- bash linux/test_desktop.sh
+      - name: Remove and reinstall
+        if: ${{ !cancelled() && hashFiles('dist/linux/SHA256SUMS') != '' }}
+        run: |
+          sudo dpkg --purge cozy-harness-desktop
+          if sudo aa-enabled --quiet; then
+            sudo apparmor_parser --remove "$RUNNER_TEMP/cozy-qa"
+            sudo apparmor_parser --remove dist/linux/cozy-harness-appimage.apparmor
+          fi
+          sudo rm -f /opt/cozy-harness/CozyHarness-x86_64.AppImage /opt/cozy-harness/test-ui
+          test ! -e /usr/bin/cozy-harness-desktop
+          sudo dpkg -i dist/linux/cozy-harness-desktop-amd64.deb
+          test -x /usr/lib/cozy-harness/cozy-harness
+          # An administrator can remove the conffile before an upgrade or purge.
+          if sudo aa-enabled --quiet; then sudo apparmor_parser --remove /etc/apparmor.d/cozy-harness-desktop; fi
+          sudo rm /etc/apparmor.d/cozy-harness-desktop
+          sudo dpkg -i dist/linux/cozy-harness-desktop-amd64.deb
+          sudo dpkg --purge cozy-harness-desktop
+      - name: Save synthetic captures and review builds
+        if: ${{ !cancelled() && hashFiles('dist/linux/SHA256SUMS') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: linux-qa-${{ github.sha }}
+          path: |
+            dist/linux/*.png
+            dist/linux/*.deb
+            dist/linux/*.AppImage
+            dist/linux/cozy-harness-appimage.apparmor
+            dist/linux/SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1

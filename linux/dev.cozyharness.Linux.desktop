@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Cozy Harness
+Name[ko]=코지 하네스
+Comment=Watch your coding agents and track project activity
+Comment[ko]=AI 에이전트의 작업과 프로젝트 진행 상황을 확인하세요
+Exec=cozy-harness-desktop
+Icon=dev.cozyharness.Linux
+Terminal=false
+Categories=Development;Utility;
+StartupNotify=true
+StartupWMClass=dev.cozyharness.Linux

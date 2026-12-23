@@ -25,7 +25,9 @@ import { ROOT_DIR } from './paths.ts';
 import { workspaceResponse, workspaces } from './workspace.ts';
 
 const windowsHost = process.env.COZY_WINDOWS_DESKTOP === '1' && !!process.env.COZY_APP_ACCESS;
-let PORT = windowsHost ? 0 : dashboardPort();
+const linuxHost = process.platform === 'linux' && process.env.COZY_LINUX_DESKTOP === '1' && !!process.env.COZY_APP_ACCESS;
+const isolatedDesktop = windowsHost || linuxHost;
+let PORT = isolatedDesktop ? 0 : dashboardPort();
 const HOST = process.env.HOST ?? '127.0.0.1';
 const PUBLIC_DIR = resolve(join(ROOT_DIR, 'public'));
 const THEMES_DIR = resolve(join(ROOT_DIR, 'themes'));
@@ -136,7 +138,7 @@ const watcher = new LocalSessionWatcher(state, persistAndBroadcast);
 const simulator = new DemoKitchenSimulator(state, broadcast);
 
 
-const chosenWindowsFolders = new Set<string>();
+const chosenDesktopFolders = new Set<string>();
 const COUNCIL_WORKSPACES_FILE = join(homedir(), '.cozy-harness', 'council-workspaces.json');
 
 function loadSavedCouncilWorkspaces(): string[] {
@@ -168,9 +170,9 @@ function discoverCouncilWorkspaces() {
       list.push({ id: real, name: basename(real) || real, path: real });
     } catch { /* ignore missing/inaccessible paths */ }
   };
-  if(onWindows){
-    for(const p of chosenWindowsFolders) {
-      try {if(localDrive(p)&&realpathSync(p)===p)add(p);}catch{/* removed */}
+  if(onWindows || linuxHost){
+    for(const p of chosenDesktopFolders) {
+      try {if((linuxHost || localDrive(p)) && realpathSync(p)===p)add(p);}catch{/* removed */}
     }
     return list;
   }
@@ -219,7 +221,7 @@ const listen = () => Bun.serve({
     const url = new URL(req.url);
     const hook = url.pathname === '/api/hook';
     const stream = url.pathname === '/ws' || url.pathname === '/api/council/events';
-    if (appAccess && (url.pathname.startsWith('/api/') || stream) && (!hook || windowsHost)) {
+    if (appAccess && (url.pathname.startsWith('/api/') || stream) && (!hook || isolatedDesktop)) {
       const access = stream ? url.searchParams.get('access') : req.headers.get('x-cozy-session');
       if (access !== appAccess) return new Response(null, { status: 403 });
     }
@@ -247,10 +249,29 @@ const listen = () => Bun.serve({
             if(code || !localDrive(out))return Response.json({ok:false,cancelled:true});
             const real=realpathSync(out);
             if(real.toLowerCase()!==out.toLowerCase() || real.length<=3 || real.toLowerCase()===homedir().toLowerCase())return new Response(null,{status:403});
-            chosenWindowsFolders.add(real);
+            chosenDesktopFolders.add(real);
             broadcastCouncilStatus();
             return Response.json({ok:true,workspace:{id:real,name:basename(real),path:real}});
           } catch {return new Response(null,{status:400});}
+        }
+        if (linuxHost) {
+          // The picker inherits display settings only. Never pass the session key to it.
+          const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+            /^(DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|HOME|LANG|LC_ALL)$/.test(key)));
+          try {
+            const child = Bun.spawn(['/usr/bin/zenity', '--file-selection', '--directory'], {
+              env, stdin: 'ignore', stdout: 'pipe', stderr: 'ignore',
+            });
+            const [code, output] = await Promise.all([child.exited, new Response(child.stdout).text()]);
+            if (code !== 0) return Response.json({ok:false, cancelled:true});
+            const path = output.replace(/\n$/, '');
+            if (!path.startsWith('/') || /[\r\n]/.test(path)) return new Response(null, {status:400});
+            const real = realpathSync(path);
+            if (real !== path || real === '/' || real === homedir()) return new Response(null, {status:403});
+            chosenDesktopFolders.add(real);
+            broadcastCouncilStatus();
+            return Response.json({ok:true, workspace:{id:real, name:basename(real), path:real}});
+          } catch { return new Response(null, {status:400}); }
         }
         if (process.platform !== 'darwin') {
           return Response.json({ ok: false, error: 'macOS에서만 폴더 선택 창을 지원합니다.' }, { status: 400 });

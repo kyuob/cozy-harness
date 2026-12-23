@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+profile=/etc/apparmor.d/cozy-harness-desktop
+if [ "$1" = remove ] && [ -r "$profile" ] && command -v aa-enabled >/dev/null && aa-enabled --quiet; then
+    apparmor_parser --remove "$profile" || echo "Could not unload the Cozy Harness profile. Check its AppArmor status." >&2
+fi

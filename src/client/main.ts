@@ -30,7 +30,8 @@ let drawerOpen = false;
 const urlParams = new URLSearchParams(location.search);
 // ?compact=1 is the macOS menu bar popover: the native app plays the alert sound, so the page stays quiet.
 const isDesktop = urlParams.get('desktop') === '1';
-const isWindowsApp = isDesktop && urlParams.get('windows') === '1';
+// The GTK host shares the Windows desktop layout and Ctrl shortcuts.
+const isWindowsApp = isDesktop && (urlParams.get('windows') === '1' || urlParams.get('linux') === '1');
 if (isWindowsApp) document.body.classList.add('windows-app');
 if (isDesktop) $('btn-alerts').style.display = 'none';
 const isCompact = urlParams.get('compact') === '1';

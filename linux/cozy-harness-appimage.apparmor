@@ -1,0 +1,5 @@
+# Only for the root-owned AppImage at this exact location.
+abi <abi/4.0>,
+profile cozy-harness-appimage /opt/cozy-harness/CozyHarness-x86_64.AppImage flags=(unconfined) {
+  userns,
+}

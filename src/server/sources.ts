@@ -20,10 +20,11 @@ const RECENCY_WINDOW_MS = 10 * 60 * 1000;
 
 const desktopHome = process.env.COZY_WINDOWS_DESKTOP === '1' && process.env.COZY_WINDOWS_HOME
   ? realpathSync(process.env.COZY_WINDOWS_HOME) : undefined;
+const linuxDesktop = process.platform === 'linux' && process.env.COZY_LINUX_DESKTOP === '1';
 
 // Selected histories must stay under their expected path even through a junction.
 function historyLocation(path: string) {
-  if (!desktopHome) return true;
+  if (!desktopHome && !linuxDesktop) return true;
   try {
     const canonical = realpathSync(path);
     return canonical === path || (process.platform === 'win32' && canonical.toLowerCase() === path.toLowerCase());
@@ -113,7 +114,7 @@ export function discoverRecentTranscripts(now = Date.now()): Array<{ path: strin
         if (!st) continue;
         if (st.isDirectory() && depth < 4) {
           stack.push({ dir: full, depth: depth + 1 });
-        } else if (entry.endsWith('.jsonl') && now - st.mtimeMs <= RECENCY_WINDOW_MS) {
+        } else if (st.isFile() && entry.endsWith('.jsonl') && now - st.mtimeMs <= RECENCY_WINDOW_MS) {
           found.push({ path: full, provider: 'codex', sessionId: `codex:${basename(entry, '.jsonl').slice(-8)}`, mtimeMs: st.mtimeMs, size: st.size });
         }
       }

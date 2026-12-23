@@ -1,0 +1,6 @@
+# WebKitGTK uses bubblewrap to isolate its content processes on Ubuntu 24.04.
+# Restrict the grant to the system-installed launcher, never /usr/bin/python3.
+abi <abi/4.0>,
+profile cozy-harness-desktop /usr/bin/cozy-harness-desktop flags=(unconfined) {
+  userns,
+}
