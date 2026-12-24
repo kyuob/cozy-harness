@@ -34,6 +34,37 @@ Open **Cozy Harness** to try the demo. Press **Ctrl+1** for the diorama or **Ctr
 
 On other operating systems you can give your own agent the [AI Library prompt](https://kyuob.com/blog/#workspace-dashboards) to create a dashboard.
 
+### Dashboard examples
+
+In this Mac example, the team has finished 36 of 42 goals, up 8 in a week. Two repositories have changes and one commit is waiting to be pushed. All screenshots use sample folders and data.
+
+![Mac overview with project counts, Git changes and seven days of history](docs/dashboard/mac-overview-en.png)
+
+<details>
+<summary>Mac · My widgets</summary>
+
+Track project-specific targets, such as finishing 14 screens or keeping broken links at zero.
+
+![Mac widgets showing targets for screens, translations, tests and links](docs/dashboard/mac-widgets-en.png)
+
+</details>
+
+<details>
+<summary>Windows · Overview and My widgets</summary>
+
+![Windows dashboard with active assignments, completed goals and service status](docs/dashboard/windows-overview-en.png)
+
+![Windows widgets comparing six project metrics with their targets](docs/dashboard/windows-widgets-en.png)
+
+</details>
+
+<details>
+<summary>Linux · Ubuntu dashboard</summary>
+
+![Linux dashboard with goal counts, a modified repository, services and a review widget](docs/dashboard/linux-overview-en.png)
+
+</details>
+
 ### Standalone diorama CLI
 
 Requires [Bun](https://bun.sh/) `>= 1.2` and a browser with WebGL enabled.
@@ -169,6 +200,37 @@ Windows용 Cozy Harness **1.2.1.0**이 Microsoft Store에 정식 출시됐습니
 **코지 하네스**를 열면 데모로 시작합니다. **Ctrl+1**로 디오라마를 열고 **Ctrl+2**로 대시보드에 프로젝트를 추가하세요. 설정에서 연결할 도구를 선택할 수 있습니다. Bun은 앱에 포함됩니다. AppImage는 시스템 라이브러리가 필요하며 환경에 따라 별도의 AppArmor 프로필을 설정해야 합니다.
 
 다른 운영체제에서 대시보드가 필요하면 [AI 도서관의 프롬프트](https://kyuob.com/blog/#workspace-dashboards)를 자신의 에이전트에게 전달하세요.
+
+### 대시보드 예시
+
+아래 Mac 화면에서는 목표 42개 중 36개를 완료했어요. 일주일 전보다 8개 늘었고, 변경된 저장소는 2개, 아직 푸시하지 않은 커밋은 1개입니다. 모든 화면은 예시 폴더와 데이터로 구성했습니다.
+
+![프로젝트 수와 Git 변경 사항, 7일간의 기록을 보여 주는 Mac 한눈에 보기](docs/dashboard/mac-overview-ko.png)
+
+<details>
+<summary>Mac · 내 위젯</summary>
+
+화면 14개 완성, 깨진 링크 0개처럼 프로젝트에 맞는 목표를 정하고 현재 수치와 비교할 수 있어요.
+
+![화면, 번역, 테스트, 링크 점검 결과와 목표를 보여 주는 Mac 내 위젯](docs/dashboard/mac-widgets-ko.png)
+
+</details>
+
+<details>
+<summary>Windows · 한눈에 보기와 내 위젯</summary>
+
+![진행 중인 작업과 완료한 목표, 서비스 상태를 보여 주는 Windows 대시보드](docs/dashboard/windows-overview-ko.png)
+
+![여섯 가지 프로젝트 지표를 목표와 비교하는 Windows 내 위젯](docs/dashboard/windows-widgets-ko.png)
+
+</details>
+
+<details>
+<summary>Linux · Ubuntu 대시보드</summary>
+
+![완료한 목표와 변경된 저장소, 서비스 상태, 검토 건수를 보여 주는 Linux 대시보드](docs/dashboard/linux-overview-ko.png)
+
+</details>
 
 ### 독립 실행 디오라마 CLI
 
